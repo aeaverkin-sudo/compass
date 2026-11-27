@@ -9,7 +9,7 @@ import {
   continueContactPull,
   resetContactPull,
 } from "@/shared/lib/new-contact-pull";
-import { useAppStore } from "@/shared/store/app-store";
+import { COMPACT_DECK, useAppStore } from "@/shared/store/app-store";
 import { uploadAttachment } from "@/shared/services/attachment-upload";
 import type { Card, ContactItem } from "@/shared/types";
 import { cn } from "@/lib/utils";
@@ -63,6 +63,11 @@ type CardCarouselProps = {
   shareFootnote?: ReactNode | ((card: Card) => ReactNode);
   /** Card id → pass line under the QR, for a guest's event cards. */
   passMarks?: Record<string, string>;
+  /** Card view in Account. The deck folds owner cards when this is on. */
+  compactOn?: boolean;
+  /** Temporary fold for the visible card. Null follows the setting. */
+  foldOverride?: boolean | null;
+  onFoldToggle?: () => void;
 };
 
 export const CardCarousel = memo(function CardCarousel({
@@ -91,6 +96,9 @@ export const CardCarousel = memo(function CardCarousel({
   onTrialSlot,
   shareFootnote,
   passMarks,
+  compactOn = false,
+  foldOverride = null,
+  onFoldToggle,
 }: CardCarouselProps) {
   const footnoteFor = (card: Card) => (typeof shareFootnote === "function" ? shareFootnote(card) : shareFootnote);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -108,6 +116,11 @@ export const CardCarousel = memo(function CardCarousel({
   const [containerWidth, setContainerWidth] = useState(0);
 
   const isBrowse = mode === "browse";
+  const foldFor = (index: number) => {
+    if (!COMPACT_DECK || !isBrowse) return false;
+    if (index === activeIndex && foldOverride != null) return foldOverride;
+    return compactOn;
+  };
   const multiSlide = cards.length > 1 || canAddCard;
   const activeCard = cards[activeIndex] ?? cards[0];
 
@@ -502,6 +515,8 @@ export const CardCarousel = memo(function CardCarousel({
       sheetIndex={isBrowse ? sheet?.index : undefined}
       sheetTotal={isBrowse ? sheet?.total : undefined}
       sheetMark={isBrowse ? passMarks?.[card.id] : undefined}
+      folded={foldFor(cards.indexOf(card))}
+      onFoldToggle={cards[activeIndex]?.id === card.id ? onFoldToggle : undefined}
     />
   );
 
@@ -556,6 +571,8 @@ export const CardCarousel = memo(function CardCarousel({
         sheetIndex={isBrowse ? 1 : undefined}
         sheetTotal={isBrowse ? sheetTotalCount : undefined}
         sheetMark={isBrowse ? passMarks?.[activeCard.id] : undefined}
+        folded={foldFor(activeIndex)}
+        onFoldToggle={onFoldToggle}
       />
     );
   }

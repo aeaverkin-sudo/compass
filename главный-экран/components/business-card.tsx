@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { cn } from "@/lib/utils";
 import type { Card, ContactItem } from "@/shared/types";
 import type { DeliveredNote } from "@/shared/services/notes-types";
@@ -10,7 +10,8 @@ import { TapButton } from "@/shared/components/tap-button";
 import { cachedWalletStatus, cardInWallet, openWalletPass, walletIsConfigured } from "@/shared/lib/wallet-client";
 import { composeCard, orderCardZones } from "@/shared/services/card-zones";
 import { PDF_SIDE, pdfBlockPlan, pdfNotesPresent } from "@/shared/services/pdf-pages";
-import { useAppStore } from "@/shared/store/app-store";
+import { HEADER_TAP_WAIT_MS, secondTapWithin, type HeaderTap } from "@/shared/lib/header-tap";
+import { COMPACT_DECK, useAppStore } from "@/shared/store/app-store";
 import { useUploadStatus } from "@/shared/store/upload-status";
 import { openContactAttachmentPicker } from "@landing/components/photo-input-utils";
 import { PhotoSlotPicker, photoSlotLookClass } from "@landing/components/photo-slot-picker";
@@ -42,6 +43,9 @@ import {
 } from "../layout";
 
 const HERO_PHOTO_PX = 128;
+const FOLD_MS = 220;
+/** Lower the photo and name without changing the box HeroName measures. */
+const FOLD_DROP_PX = CARD_HEADER_PAD_PX + SECTION_PAD_PX;
 
 /** Apple's registration arrives after the file opens. A few reads, then stop. */
 const WALLET_RECHECK_MS = [2000, 6000, 12000, 20000];
@@ -211,6 +215,7 @@ function EditorialHeader({
   scale = 1,
   /** Network open: empty photo is a white square with the Profile shadow, not grey. */
   emptyPhotoShadow = false,
+  pickDelayMs,
 }: {
   card: Card;
   positionTitle?: string;
@@ -228,6 +233,8 @@ function EditorialHeader({
   /** Compact screen: the photo and the gaps around it, below 1. */
   scale?: number;
   emptyPhotoShadow?: boolean;
+  /** Empty photo in the deck waits this long, so a second tap can fold instead. */
+  pickDelayMs?: number;
 }) {
   const face = useLiveFace(card);
   const photoSrc = face.photoSrc;
@@ -260,6 +267,7 @@ function EditorialHeader({
               borderRadiusPx={0}
               photoLook={face.photoLook ?? "shadow"}
               onPhotoLook={setPhotoLook}
+              pickDelayMs={pickDelayMs}
             />
           ) : photoSrc ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -498,6 +506,10 @@ type BusinessCardProps = {
   sidePad?: boolean;
   /** Network open only: empty photo slot is white with the default shadow. */
   emptyPhotoShadow?: boolean;
+  /** Owner deck. Sections and the card bar stay hidden. */
+  folded?: boolean;
+  /** Double tap on the photo or the name. Absent outside the owner deck. */
+  onFoldToggle?: () => void;
 };
 
 export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function BusinessCard(
@@ -530,6 +542,8 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
     sheetMark,
     sidePad = true,
     emptyPhotoShadow = false,
+    folded = false,
+    onFoldToggle,
   },
   ref,
 ) {
@@ -549,6 +563,37 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
   const showShareFooter =
     !readOnly && !compact && !editing && ready && (items.length > 0 || Boolean(card.publicToken));
   const bare = !compact && ready && items.length === 0 && !editing;
+  const fold =
+    folded && COMPACT_DECK && !compact && !pdf && !readOnly && !editing && !blank && !bare;
+  const delayPhoto = COMPACT_DECK && !compact && !pdf && !readOnly && !editing && !blank;
+  const headerTap = useRef<HeaderTap | null>(null);
+  const foldWas = useRef(fold);
+  const [collapsing, setCollapsing] = useState(false);
+  useEffect(() => {
+    const was = foldWas.current;
+    foldWas.current = fold;
+    if (!fold || was) {
+      setCollapsing(false);
+      return;
+    }
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) return;
+    setCollapsing(true);
+    const id = window.setTimeout(() => setCollapsing(false), FOLD_MS);
+    return () => window.clearTimeout(id);
+  }, [fold]);
+  const onHeaderPointerUp = (event: ReactPointerEvent) => {
+    if (!onFoldToggle || !delayPhoto || bare) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("[data-photo-chrome]")) return;
+    const next = { at: Date.now(), x: event.clientX, y: event.clientY };
+    if (secondTapWithin(headerTap.current, next)) {
+      headerTap.current = null;
+      onFoldToggle();
+      return;
+    }
+    headerTap.current = next;
+  };
   const [arranging, setArranging] = useState(false);
   const leaveArrangeRef = useRef<(() => void) | null>(null);
   const articleRef = useRef<HTMLElement | null>(null);
@@ -695,7 +740,18 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
       }
     >
       {!compact ? (
-        <div className={cn("shrink-0", sidePad && "px-[var(--gutter)]")}>
+        <div
+          className={cn("shrink-0", sidePad && "px-[var(--gutter)]")}
+          onPointerUp={onFoldToggle ? onHeaderPointerUp : undefined}
+        >
+          <div
+            className={cn(
+              "transition-[transform,box-shadow] duration-[220ms] ease-out motion-reduce:transition-none",
+              fold && "bg-white",
+              fold && photoSlotLookClass("shadow"),
+            )}
+            style={{ transform: fold ? `translateY(${FOLD_DROP_PX}px)` : "translateY(0px)" }}
+          >
           {blank ? (
             <EmptyPortfolioStart
               card={card}
@@ -717,8 +773,10 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
               plate
               scale={readOnly ? 1 : headerScale}
               emptyPhotoShadow={emptyPhotoShadow}
+              pickDelayMs={delayPhoto ? HEADER_TAP_WAIT_MS : undefined}
             />
           )}
+          </div>
         </div>
       ) : null}
       {bare && !readOnly ? (
@@ -738,7 +796,16 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
           </div>
         </div>
       ) : null}
-      <div className={cn("relative flex min-h-0 flex-1 flex-col", bare && "hidden")}>
+      <div
+        className={cn(
+          "relative flex min-h-0 flex-col transition-opacity duration-[220ms] ease-out motion-reduce:transition-none",
+          bare && "hidden",
+          fold ? "pointer-events-none opacity-0" : "flex-1 opacity-100",
+          fold && !collapsing && "h-0 flex-none overflow-hidden",
+          fold && collapsing && "flex-1",
+        )}
+        aria-hidden={fold || undefined}
+      >
       <div
         ref={compact ? previewScrollRef : undefined}
         data-preview-scroll={compact ? "" : undefined}

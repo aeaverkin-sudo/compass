@@ -128,6 +128,9 @@ function CardDeck({
   onUpdateCard,
   cardLiftPx,
   holdCardLift,
+  compactOn,
+  foldOverride,
+  onFoldToggle,
 }: {
   browseIndex: number;
   editing: boolean;
@@ -150,6 +153,9 @@ function CardDeck({
   cardLiftPx: number;
   /** Keep that offset mounted while Edit moves the column, so the card does not jump. */
   holdCardLift: boolean;
+  compactOn: boolean;
+  foldOverride: boolean | null;
+  onFoldToggle: () => void;
 }) {
   const cards = useAppStore((state) => state.cards);
   const contactItems = useAppStore((state) => state.contactItems);
@@ -179,6 +185,9 @@ function CardDeck({
       onUpdateCard={onUpdateCard}
       cardLiftPx={cardLiftPx}
       holdCardLift={holdCardLift}
+      compactOn={compactOn}
+      foldOverride={foldOverride}
+      onFoldToggle={onFoldToggle}
       onEmptyAreaTap={ignoreEmptyTap}
     />
   );
@@ -198,6 +207,14 @@ export function MainScreen() {
   const markPassAddHintSeen = useAppStore((state) => state.markPassAddHintSeen);
   const [editing, setEditing] = useState(false);
   const editingRef = useRef(false);
+  const compactOn = useAppStore((state) => Boolean(state.user.compactView));
+  const [foldOverride, setFoldOverride] = useState<boolean | null>(null);
+  const onFoldToggle = useCallback(() => {
+    setFoldOverride((current) => {
+      const shown = current ?? Boolean(useAppStore.getState().user.compactView);
+      return !shown;
+    });
+  }, []);
   const [composeOnMount, setComposeOnMount] = useState(false);
   const [openZone, setOpenZone] = useState<string | null>(null);
   const [openItemId, setOpenItemId] = useState<string | null>(null);
@@ -261,6 +278,14 @@ export function MainScreen() {
   const portfolioLimit = account?.portfolioLimit ?? null;
   const showAddSlide = useAppStore((state) => canAddMoreCards(state.cards, portfolioLimit));
   const [browseIndex, setBrowseIndex] = useState(currentCardIndex);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    setFoldOverride(null);
+  }, [browseIndex]);
+  useEffect(() => {
+    if (wasEditing.current && !editing) setFoldOverride(null);
+    wasEditing.current = editing;
+  }, [editing]);
   const viewingAddSlide = showAddSlide && browseIndex >= cardCount;
   const activeId = useAppStore((state) => state.cards[state.currentCardIndex]?.id ?? "");
   const browseId = useAppStore((state) => {
@@ -733,6 +758,9 @@ export function MainScreen() {
             onUpdateCard={updateCard}
             cardLiftPx={cardLiftPx}
             holdCardLift={showAddSlide}
+            compactOn={compactOn}
+            foldOverride={foldOverride}
+            onFoldToggle={onFoldToggle}
           />
         </div>
       ) : null}

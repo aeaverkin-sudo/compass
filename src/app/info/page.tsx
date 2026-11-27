@@ -51,6 +51,7 @@ const SECTIONS: Section[] = [
       "Several cards for different roles. Swipe to switch.",
       "Each has its own name, photo, sections, QR and link.",
       "On your first portfolio, pull right and hold for a second to add a new contact.",
+      "Double-tap the photo or name to fold or unfold a portfolio. Card view in Account folds them all.",
     ],
   },
   {

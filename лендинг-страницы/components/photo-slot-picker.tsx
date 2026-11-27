@@ -2,7 +2,7 @@
 
 import { Ellipsis, X } from "lucide-react";
 import { MarkPlus } from "@/shared/components/mark-plus";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { cn } from "@/lib/utils";
 import { hasLightEdges, photoSlotLookClass, type PhotoLook, type StoredPhotoLook } from "@/shared/lib/photo-look";
 import {
@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
 import { useLongPress } from "@/shared/hooks/use-long-press";
+import { emptyPhotoDecision, type HeaderTap } from "@/shared/lib/header-tap";
 import { openNativePhotoPicker } from "./photo-input-utils";
 
 export const LANDING_PHOTO_SIZE_PX = 149.76;
@@ -42,6 +43,11 @@ type PhotoSlotPickerProps = {
   lookOptions?: readonly LookOption[];
   /** Picks the file itself instead of the photo picker. A short tap on the photo then replaces it. */
   onPick?: () => void;
+  /**
+   * Empty slot only. Wait this long before opening the picker.
+   * A second tap inside the wait cancels it. Absent opens at once.
+   */
+  pickDelayMs?: number;
 };
 
 type LookOption = "plain" | PhotoLook;
@@ -58,9 +64,12 @@ export function PhotoSlotPicker({
   onPhotoLook,
   lookOptions,
   onPick,
+  pickDelayMs,
 }: PhotoSlotPickerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const pointersDown = useRef(0);
+  const pickWait = useRef<HeaderTap | null>(null);
+  const pickTimer = useRef<number | null>(null);
   const [editing, setEditing] = useState(false);
   const [controlsLive, setControlsLive] = useState(false);
 
@@ -90,6 +99,49 @@ export function PhotoSlotPicker({
   const longPress = useLongPress(() => {
     if (photo) setEditing(true);
   }, LONG_PRESS_MS);
+
+  const clearPickWait = () => {
+    if (pickTimer.current !== null) window.clearTimeout(pickTimer.current);
+    pickTimer.current = null;
+    pickWait.current = null;
+  };
+
+  useEffect(() => clearPickWait, []);
+
+  const queueEmptyPick = (event: ReactPointerEvent) => {
+    if (!pickDelayMs) return;
+    const next = { at: Date.now(), x: event.clientX, y: event.clientY };
+    const decision = emptyPhotoDecision({
+      first: pickWait.current ?? next,
+      second: pickWait.current ? next : null,
+      now: next.at,
+      waitMs: pickDelayMs,
+    });
+    if (decision === "cancel") {
+      clearPickWait();
+      return;
+    }
+    if (decision === "pick") {
+      clearPickWait();
+      if (onPickBlocked) {
+        onPickBlocked();
+        return;
+      }
+      pickPhoto();
+      return;
+    }
+    pickWait.current = next;
+    if (pickTimer.current !== null) window.clearTimeout(pickTimer.current);
+    pickTimer.current = window.setTimeout(() => {
+      pickTimer.current = null;
+      pickWait.current = null;
+      if (onPickBlocked) {
+        onPickBlocked();
+        return;
+      }
+      pickPhoto();
+    }, pickDelayMs);
+  };
 
   useEffect(() => {
     const down = () => {
@@ -164,12 +216,14 @@ export function PhotoSlotPicker({
             data-card-content
             aria-label={photo ? "Change photo" : "Add photo"}
             onClick={() => {
+              if (pickDelayMs) return;
               if (onPickBlocked) {
                 onPickBlocked();
                 return;
               }
               pickPhoto();
             }}
+            onPointerUp={pickDelayMs ? queueEmptyPick : undefined}
             className="flex size-full items-center justify-center transition-opacity active:opacity-80"
           >
             <MarkPlus size={23} className="text-hint" />
@@ -193,6 +247,7 @@ export function PhotoSlotPicker({
 
       {photo && editing ? (
         <div
+          data-photo-chrome=""
           className={cn("absolute inset-0 z-10", !controlsLive && "pointer-events-none")}
           onClick={(event) => {
             if (event.target !== event.currentTarget) return;
