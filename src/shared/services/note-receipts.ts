@@ -6,11 +6,7 @@ import {
   loadAttachment,
   removeStoredObject,
 } from "@/shared/services/attachment-api";
-import {
-  NOTE_FILE_GRACE_MS,
-  SIGNED_READ_SECONDS,
-  TRANSFER_ASSETS_BUCKET,
-} from "@/shared/services/attachment-limits";
+import { SIGNED_READ_SECONDS, TRANSFER_ASSETS_BUCKET } from "@/shared/services/attachment-limits";
 import { receiptExpiresAt } from "@/shared/services/note-guest-claim";
 import type { DeliveredNote } from "@/shared/services/notes-types";
 import { orderNextScanAddons } from "@/shared/services/notes-order";
@@ -216,7 +212,7 @@ async function copySourceFile(
   return id;
 }
 
-/** Copy missing files for a receipt. Safe to call again. Keeps the source until done. */
+/** Copy missing files for a receipt. Safe to call again. The source row stays for the link. */
 export async function completeReceiptCopy(receiptId: string): Promise<void> {
   const receipt = await loadReceipt(receiptId);
   if (!receipt || receipt.status === "bound" || receipt.status === "purged") return;
@@ -230,7 +226,7 @@ export async function completeReceiptCopy(receiptId: string): Promise<void> {
     ownerId = first?.owner_id ?? null;
   }
   if (!ownerId) {
-    // Text-only: mark ready and retire the transfer.
+    // Text-only: mark ready. The source row stays for the link.
     await markReceiptReady(receipt);
     return;
   }
@@ -257,34 +253,50 @@ async function markReceiptReady(receipt: ReceiptRow): Promise<void> {
     .eq("id", receipt.id)
     .eq("status", "copying");
   if (error) throw new Error(error.message);
-  await retireSourceTransfer(receipt.transfer_id);
 }
 
-async function retireSourceTransfer(transferId: string): Promise<void> {
-  const { data: files, error: filesError } = await admin()
-    .from("transfer_items")
-    .select("attachment_id")
-    .eq("transfer_id", transferId);
-  if (filesError) throw new Error(filesError.message);
-  const attachmentIds = (files ?? []).flatMap((row) =>
-    typeof row.attachment_id === "string" ? [row.attachment_id] : [],
-  );
-  if (attachmentIds.length > 0) {
-    const deleteAfter = new Date(Date.now() + NOTE_FILE_GRACE_MS).toISOString();
-    const { error } = await admin()
-      .from("attachments")
-      .update({ delete_after: deleteAfter })
-      .in("id", attachmentIds)
-      .eq("bucket", TRANSFER_ASSETS_BUCKET);
-    if (error) throw new Error(error.message);
+/** Finish the receipt for this send only. Other sends of the card stay where they are. */
+async function finishExistingReceipt(cardId: string, token: string, claim: ClaimWinner): Promise<void> {
+  const { data: transfer, error: transferError } = await admin()
+    .from("card_transfers")
+    .select("id")
+    .eq("card_id", cardId)
+    .eq("transfer_token", token)
+    .maybeSingle();
+  if (transferError) throw new Error(transferError.message);
+  const transferId = transfer?.id;
+  if (typeof transferId !== "string") return;
+
+  const { data, error } = await admin()
+    .from("note_receipts")
+    .select("id, transfer_id, card_id, guest_claim_id, user_id, connection_id, status, expires_at")
+    .eq("transfer_id", transferId)
+    .maybeSingle();
+  if (error) {
+    if (isMissingReceiptSchema(error.message)) return;
+    throw new Error(error.message);
   }
-  const { error: deleteError } = await admin().from("card_transfers").delete().eq("id", transferId);
-  if (deleteError) throw new Error(deleteError.message);
+  if (!data) return;
+  const receipt = data as ReceiptRow;
+  if (receipt.status === "copying") {
+    try {
+      await completeReceiptCopy(receipt.id);
+    } catch (reason) {
+      console.error("[notes] receipt copy", receipt.id, reason);
+    }
+  }
+  if (claim.userId && claimantOwns(receipt, claim)) {
+    try {
+      await bindReceiptToUser(receipt.id, claim.userId);
+    } catch (reason) {
+      console.error("[notes] receipt bind", receipt.id, reason);
+    }
+  }
 }
 
 /**
- * Atomic claim for a coded link. On a lost response the same claimant
- * resumes the open receipt; another browser gets nothing.
+ * Atomic claim for a coded link. The transfer row stays.
+ * A lost response finishes this send's receipt. Other sends of the card are not collected.
  */
 export async function claimCodedDelivery(
   cardId: string,
@@ -312,7 +324,8 @@ export async function claimCodedDelivery(
   if (won) {
     return finishClaim(won.receiptId, claim);
   }
-  return resumeOpen(cardId, claim);
+  await finishExistingReceipt(cardId, token, claim);
+  return { notes: [], ready: true, schema: true };
 }
 
 export async function claimPendingDelivery(
@@ -601,21 +614,9 @@ export async function purgeExpiredGuestReceipts(limit = 40): Promise<number> {
   for (const row of data ?? []) {
     const id = row.id as string;
     try {
-      if (row.status === "copying" && typeof row.transfer_id === "string") {
-        // Source may still exist; retire after drop so cron does not keep it forever.
-        await dropReceiptFiles(id);
-        const { error: del } = await admin().from("note_receipts").delete().eq("id", id);
-        if (del) throw new Error(del.message);
-        try {
-          await retireSourceTransfer(row.transfer_id);
-        } catch (reason) {
-          console.error("[purge] expired receipt source", row.transfer_id, reason);
-        }
-      } else {
-        await dropReceiptFiles(id);
-        const { error: del } = await admin().from("note_receipts").delete().eq("id", id);
-        if (del) throw new Error(del.message);
-      }
+      await dropReceiptFiles(id);
+      const { error: del } = await admin().from("note_receipts").delete().eq("id", id);
+      if (del) throw new Error(del.message);
       count += 1;
     } catch (reason) {
       console.error("[purge] guest receipt", id, reason);

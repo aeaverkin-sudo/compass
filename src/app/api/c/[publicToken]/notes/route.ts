@@ -2,10 +2,8 @@ import { NextResponse } from "next/server";
 import { sessionUser } from "@/shared/lib/supabase/session-user";
 import { loadPublicCard } from "@/shared/services/public-card";
 import { ensureGuestClaimId } from "@/shared/services/note-guest-claim";
-import { findOpenReceiptsForCard, completeReceiptCopy, deliveredFromReceipt, bindGuestReceipts } from "@/shared/services/note-receipts";
-import { consumePendingNotes, openCodedNotes, previewPendingNotes } from "@/shared/services/notes-server";
+import { consumePendingNotes, openCodedNotes } from "@/shared/services/notes-server";
 import type { ClaimWinner } from "@/shared/services/note-receipts";
-import type { DeliveredNote } from "@/shared/services/notes-types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,30 +19,9 @@ async function recipientClaim(userId: string | null): Promise<ClaimWinner> {
   return { guestClaimId, userId };
 }
 
-async function resumeOpenNotes(cardId: string, claim: ClaimWinner): Promise<DeliveredNote[]> {
-  const open = await findOpenReceiptsForCard(cardId, claim);
-  const notes: DeliveredNote[] = [];
-  for (const row of open) {
-    try {
-      await completeReceiptCopy(row.id);
-    } catch (reason) {
-      console.error("[notes] resume copy", row.id, reason);
-    }
-    notes.push(...(await deliveredFromReceipt(row.id)));
-  }
-  if (claim.userId) {
-    try {
-      await bindGuestReceipts(claim.userId, claim.guestClaimId);
-    } catch (reason) {
-      console.error("[notes] resume bind", reason);
-    }
-  }
-  return notes;
-}
-
 /**
- * Real browser viewers only. SSR and messenger crawlers never call this,
- * so they cannot burn the one-time notes.
+ * Real browser viewers only. SSR and messenger crawlers never call this.
+ * A link without a code shows no note. A code shows only that send.
  */
 export async function POST(request: Request, context: RouteProps) {
   const { publicToken } = await context.params;
@@ -99,8 +76,7 @@ export async function POST(request: Request, context: RouteProps) {
           const opened = await openCodedNotes(loaded.card.id, code, false);
           return noStore({ notes: opened.notes, ready: opened.ready, owner: true });
         }
-        const notes = await previewPendingNotes(loaded.card.id);
-        return noStore({ notes, ready: true, owner: true });
+        return noStore({ notes: [], ready: true, owner: true });
       } catch (error) {
         console.error("[notes] preview failed", error);
         return noStore({ error: "Could not read notes" }, 500);
@@ -125,9 +101,7 @@ export async function POST(request: Request, context: RouteProps) {
       const notes = await consumePendingNotes(loaded.card.id, "qr", claim);
       return noStore({ notes, ready: true, owner: false });
     }
-    // No code and not a QR burn: do not start a new handoff; only resume this claimant's receipts.
-    const notes = await resumeOpenNotes(loaded.card.id, claim);
-    return noStore({ notes, ready: true, owner: false });
+    return noStore({ notes: [], ready: true, owner: false });
   } catch (error) {
     console.error("[notes] consume failed", error);
     return noStore({ error: "Could not open notes" }, 500);

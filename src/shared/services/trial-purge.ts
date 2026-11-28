@@ -4,9 +4,9 @@ import { fileIdsOf, keptContactAttachmentIds } from "@/features/contact-collect/
 import {
   CARD_ATTACHMENTS_BUCKET,
   CONTACT_FILES_BUCKET,
-  NOTE_FILE_GRACE_MS,
   TRANSFER_ASSETS_BUCKET,
 } from "@/shared/services/attachment-limits";
+import { NOTES_PENDING_MS } from "@/shared/services/notes-server";
 import { deleteOwnAccount } from "@/shared/services/account-delete";
 import {
   purgeExpiredGuestReceipts,
@@ -16,12 +16,9 @@ import {
 import { purgeProductCounts } from "@/shared/services/product-stats-record";
 
 const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
 
 /** Tapped in, never started the trial. */
 export const ABANDONED_ANON_MS = 48 * HOUR_MS;
-/** Undelivered handoff kept past this is removed with its files. Matches the note TTL. */
-export const STALE_TRANSFER_MS = 7 * DAY_MS;
 /** A just-uploaded file is not an orphan yet. */
 const ORPHAN_MIN_AGE_MS = 24 * HOUR_MS;
 
@@ -200,44 +197,38 @@ async function retireTransfer(id: string) {
   }
 }
 
-async function transferIds(
-  status: "pending" | "expired" | "consumed",
-  column: "expires_at" | "consumed_at",
-  cutoff: string,
-) {
-  const admin = createAdminSupabaseClient();
-  const { data, error } = await admin
-    .from("card_transfers")
-    .select("id")
-    .eq("status", status)
-    .lt(column, cutoff)
-    .limit(FILE_BATCH);
-  if (error) throw new Error(error.message);
-  return (data ?? []).map((row) => row.id as string);
-}
-
 async function abandonedTransferIds(now: string) {
   const admin = createAdminSupabaseClient();
-  const createdCutoff = new Date(Date.now() - STALE_TRANSFER_MS).toISOString();
-  const { data, error } = await admin
+  const createdCutoff = new Date(Date.now() - NOTES_PENDING_MS).toISOString();
+  const byExpiry = await admin
     .from("card_transfers")
     .select("id")
-    .in("status", ["pending", "expired", "sent"])
-    .or(`expires_at.lt."${now}",created_at.lt."${createdCutoff}"`)
+    .in("status", ["pending", "expired", "sent", "consumed"])
+    .lt("expires_at", now)
     .limit(FILE_BATCH);
-  if (error) throw new Error(error.message);
-  return (data ?? []).map((row) => row.id as string);
+  if (byExpiry.error) throw new Error(byExpiry.error.message);
+  // A sent row lives until the clock set at send. Drafts also go when they were created past that clock.
+  const staleDraft = await admin
+    .from("card_transfers")
+    .select("id")
+    .in("status", ["pending", "expired"])
+    .lt("created_at", createdCutoff)
+    .limit(FILE_BATCH);
+  if (staleDraft.error) throw new Error(staleDraft.error.message);
+  const ids = new Set<string>();
+  for (const row of [...(byExpiry.data ?? []), ...(staleDraft.data ?? [])]) {
+    if (typeof row.id === "string") ids.add(row.id);
+  }
+  return [...ids];
 }
 
-/** Abandoned notes past their TTL, delivered notes the handoff could not retire, and files past the grace. */
+/** Notes past their TTL, and files past the grace. A sent row is kept until expires_at. */
 async function purgeStaleTransfers() {
   const now = new Date().toISOString();
-  const graceCutoff = new Date(Date.now() - NOTE_FILE_GRACE_MS).toISOString();
   const abandoned = await abandonedTransferIds(now);
-  const consumed = await transferIds("consumed", "consumed_at", graceCutoff);
   const held = await transferIdsHeldByCopying();
   let count = 0;
-  for (const id of [...abandoned, ...consumed]) {
+  for (const id of abandoned) {
     // A receipt still copying keeps the source transfer until the guest copy is ready.
     if (held.has(id)) continue;
     await retireTransfer(id);

@@ -20,7 +20,7 @@ const TOC = [
 const RAIL_LINES = [
   "Share your portfolio link.",
   "Scan a card — they land in your Network.",
-  "A selfie or a note for your next scan. They see it once.",
+  "A selfie or a note leaves with the link you send. That link shows it for 30 days. The next send goes without it.",
   "Which portfolio, of how many.",
 ];
 

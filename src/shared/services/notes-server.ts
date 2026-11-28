@@ -19,7 +19,8 @@ import type { DeliveredNote } from "@/shared/services/notes-types";
 
 export type { DeliveredNote } from "@/shared/services/notes-types";
 
-export const NOTES_PENDING_MS = 7 * 24 * 60 * 60 * 1000;
+/** How long a sent note stays on its link, counted from the send. Drafts use the same clock. */
+export const NOTES_PENDING_MS = 30 * 24 * 60 * 60 * 1000;
 export const NOTE_TEXT_MAX = 280;
 
 export type NoteWrite = {
@@ -349,7 +350,7 @@ async function transferByCode(cardId: string, token: string): Promise<TransferRo
   return (data as TransferRow | null) ?? null;
 }
 
-/** Files are stored. The row leaves `pending`, so a new draft can start and an open can burn it. */
+/** Files are stored. The row leaves `pending`, so a new draft can start. The link keeps this row for 30 days from now. */
 export async function sealSentTransfer(cardId: string, token: string): Promise<boolean> {
   const stored = storedNoteToken(cardId, token);
   if (!stored) return false;
@@ -361,7 +362,10 @@ export async function sealSentTransfer(cardId: string, token: string): Promise<b
   if (files.length === 0) return false;
   const { error } = await admin()
     .from("card_transfers")
-    .update({ status: "sent" })
+    .update({
+      status: "sent",
+      expires_at: new Date(Date.now() + NOTES_PENDING_MS).toISOString(),
+    })
     .eq("id", row.id)
     .eq("status", "pending");
   if (error) throw new Error(error.message);
@@ -369,9 +373,9 @@ export async function sealSentTransfer(cardId: string, token: string): Promise<b
 }
 
 /**
- * The link carried a code. A row still `pending` is not burned: the selfie may still be uploading.
- * `burn` is false when the owner opens their own link.
- * Recipient burn writes a receipt for the guest claim / user; the same claimant can resume.
+ * The link carried a code. A row still `pending` is not shown: the selfie may still be uploading.
+ * `burn` is false when the owner opens their own coded link. Either way the page shows this row only.
+ * A recipient open records a receipt for Network. The row stays, so the same link works until it expires.
  */
 export async function openCodedNotes(
   cardId: string,
@@ -382,49 +386,19 @@ export async function openCodedNotes(
   const stored = storedNoteToken(cardId, token);
   if (!stored) return { ready: true, notes: [] };
   const row = await transferByCode(cardId, stored);
-  if (!row) {
-    if (burn && claim) {
-      const resumed = await claimCodedDelivery(cardId, stored, claim);
-      if (resumed.schema) return { ready: resumed.ready, notes: resumed.notes };
-    }
-    return { ready: false, notes: [] };
-  }
-  if (!stillWaiting(row) && row.status !== "consumed") return { ready: true, notes: [] };
+  if (!row || !stillWaiting(row)) return { ready: true, notes: [] };
   if (row.status === "pending") return { ready: false, notes: [] };
-  if (row.status === "consumed" && burn && claim) {
-    const resumed = await claimCodedDelivery(cardId, stored, claim);
-    return { ready: resumed.ready, notes: resumed.notes };
-  }
-  if (row.status !== "sent") return { ready: true, notes: [] };
-  if (!burn) return { ready: true, notes: await notesOnTransfer(row.id) };
+  if (row.status !== "sent" && row.status !== "consumed") return { ready: true, notes: [] };
 
-  if (claim && (claim.guestClaimId || claim.userId)) {
-    const claimed = await claimCodedDelivery(cardId, stored, claim);
-    if (claimed.schema) {
-      if (claimed.notes.length > 0) await logConsumed(cardId, "share");
-      return { ready: claimed.ready, notes: claimed.notes };
+  if (burn && claim && (claim.guestClaimId || claim.userId)) {
+    try {
+      await claimCodedDelivery(cardId, stored, claim);
+      await logConsumed(cardId, "share");
+    } catch (error) {
+      console.error("[notes] coded receipt", error);
     }
   }
-
-  const { data: won, error } = await admin().rpc("consume_sent_transfer", {
-    p_token: stored,
-    p_card_id: cardId,
-  });
-  if (error) throw new Error(error.message);
-  if (!won || typeof won !== "string") {
-    const again = await transferByCode(cardId, stored);
-    if (again?.status === "pending" && stillWaiting(again)) return { ready: false, notes: [] };
-    return { ready: true, notes: [] };
-  }
-  const notes = await finishDelivered(cardId, won, "share");
-  return { ready: true, notes };
-}
-
-/** Pending notes for the owner opening their own link. Does not burn the handoff. */
-export async function previewPendingNotes(cardId: string): Promise<DeliveredNote[]> {
-  const existing = await pendingTransfer(cardId);
-  if (!existing || !stillWaiting(existing)) return [];
-  return notesOnTransfer(existing.id);
+  return { ready: true, notes: await notesOnTransfer(row.id) };
 }
 
 /** First handoff wins. Returns notes once; a second call gets []. A scan after Share gets nothing. */
