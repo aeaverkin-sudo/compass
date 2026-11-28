@@ -110,15 +110,6 @@ const PRIMARY =
   "press border-0 bg-sky px-6 py-3 t-caps text-[var(--ink)] shadow-none disabled:text-[var(--grey)] [-webkit-tap-highlight-color:transparent]";
 const UNDERLINE = "underline decoration-[0.5px] underline-offset-[3px]";
 const PASSWORD_MIN = 8;
-const PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-function suggestedPassword() {
-  const bytes = new Uint8Array(8);
-  crypto.getRandomValues(bytes);
-  let raw = "";
-  for (const byte of bytes) raw += PASSWORD_ALPHABET[byte % PASSWORD_ALPHABET.length] ?? "A";
-  return `${raw.slice(0, 4)}-${raw.slice(4)}`;
-}
 
 function Message({ text }: { text: string | null }) {
   if (!text) return null;
@@ -191,10 +182,6 @@ export function RegisterScreen() {
       cancelled = true;
     };
   }, [signinOnly, sessionExpired, sessionReady, nextRaw, router]);
-
-  useEffect(() => {
-    setSignupPassword((current) => current || suggestedPassword());
-  }, []);
 
   useEffect(() => {
     if (!emailed) return;
