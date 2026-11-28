@@ -99,9 +99,6 @@ const LINK_LINE = {
   textDecorationThickness: "0.5px",
   textUnderlineOffset: "3px",
 } as const;
-/** One action in a zone: text on A1, left aligned, 44px tap row, no rule of its own. */
-const CHOICE =
-  "press flex min-h-11 w-full items-center text-left t-caps transition-colors duration-200 [-webkit-tap-highlight-color:transparent]";
 /** Field inside a zone: no underline. The rule between zones is the only line. */
 const FIELD =
   "compass-input block w-full border-0 bg-transparent p-0 t-body text-[var(--ink)] caret-[var(--ink)] outline-none placeholder:text-[var(--placeholder)]";
@@ -110,6 +107,16 @@ const PRIMARY =
   "press border-0 bg-sky px-6 py-3 t-caps text-[var(--ink)] shadow-none disabled:text-[var(--grey)] [-webkit-tap-highlight-color:transparent]";
 const UNDERLINE = "underline decoration-[0.5px] underline-offset-[3px]";
 const PASSWORD_MIN = 8;
+const RESEND_WAIT_MS = 60_000;
+const PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function suggestedPassword() {
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  let raw = "";
+  for (const byte of bytes) raw += PASSWORD_ALPHABET[byte % PASSWORD_ALPHABET.length] ?? "A";
+  return `${raw.slice(0, 4)}-${raw.slice(4)}`;
+}
 
 function Message({ text }: { text: string | null }) {
   if (!text) return null;
@@ -152,7 +159,8 @@ export function RegisterScreen() {
   const [message, setMessage] = useState<string | null>(
     params.get("expired") === "1" ? "Session expired. Sign in." : params.get("error"),
   );
-  const [emailStep, setEmailStep] = useState<"hidden" | "email" | "code">("hidden");
+  const [codeSent, setCodeSent] = useState(false);
+  const [resendAt, setResendAt] = useState(0);
   const [dimConsent, setDimConsent] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -188,6 +196,19 @@ export function RegisterScreen() {
     const draft = readSignInEmail();
     if (draft !== null && draft !== emailed) clearSignInEmail();
   }, [emailed]);
+
+  useEffect(() => {
+    if (signinOnly) return;
+    setSignupPassword((current) => current || suggestedPassword());
+  }, [signinOnly]);
+
+  useEffect(() => {
+    if (!resendAt) return;
+    const wait = resendAt - Date.now();
+    if (wait <= 0) return;
+    const id = window.setTimeout(() => setResendAt(0), wait);
+    return () => window.clearTimeout(id);
+  }, [resendAt]);
 
   useEffect(() => {
     if (!signinOnly) return;
@@ -253,7 +274,8 @@ export function RegisterScreen() {
         router.push(signInHref(nextPath, "This email already has an account."));
         return;
       }
-      setEmailStep("code");
+      setCodeSent(true);
+      setResendAt(Date.now() + RESEND_WAIT_MS);
       window.setTimeout(() => codeRef.current?.focus(), 0);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not continue");
@@ -463,136 +485,91 @@ export function RegisterScreen() {
     );
   }
 
-  const openEmail = () => {
-    if (!gate()) return;
-    setMessage(null);
-    setEmailStep("email");
-    window.setTimeout(() => emailRef.current?.focus(), 0);
-  };
-
-  const leaveEmailStep = () => {
-    setMessage(null);
-    if (emailStep === "code") {
-      setEmailStep("email");
-      window.setTimeout(() => emailRef.current?.focus(), 0);
-      return;
-    }
-    setEmailStep("hidden");
-  };
-
-  if (emailStep !== "hidden") {
-    const onCode = emailStep === "code";
-    return (
-      <main className="compass-main h-dvh overflow-y-auto bg-white px-[var(--gutter)] pb-[max(2.5rem,env(safe-area-inset-bottom))] text-[#111]">
-        <ScreenHeader title="Sign up" fallbackHref="/" onBack={leaveEmailStep} />
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (onCode) void submitCode();
-            else void submitEmail();
-          }}
-        >
-          <Zone label={onCode ? "Code" : "Email"}>
-            {onCode ? (
-              <input
-                id="register-email-field"
-                ref={codeRef}
-                inputMode="text"
-                autoCapitalize="characters"
-                autoComplete="one-time-code"
-                aria-label="Code"
-                placeholder="Code"
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-                className={FIELD}
-              />
-            ) : (
-              <>
-                <input
-                  id="register-email-field"
-                  ref={emailRef}
-                  type="email"
-                  autoCapitalize="none"
-                  autoComplete="email"
-                  aria-label="Email"
-                  placeholder="name@mail.com"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  className={FIELD}
-                />
-                <span className="mt-[14px] flex min-w-0 items-center gap-2 border-b border-[var(--rule)] pb-[3px]">
-                  <input
-                    type={passwordVisible ? "text" : "password"}
-                    autoCapitalize="none"
-                    autoComplete="new-password"
-                    name="new-password"
-                    aria-label="Password"
-                    placeholder="Password"
-                    value={signupPassword}
-                    onChange={(event) => setSignupPassword(event.target.value)}
-                    className={FIELD}
-                  />
-                  <button
-                    type="button"
-                    aria-label={passwordVisible ? "Hide password" : "Show password"}
-                    className="shrink-0 border-0 bg-transparent p-0 text-[var(--ink)]"
-                    onClick={() => setPasswordVisible((current) => !current)}
-                  >
-                    {passwordVisible ? <Eye className="size-4" strokeWidth={1.5} /> : <EyeOff className="size-4" strokeWidth={1.5} />}
-                  </button>
-                </span>
-              </>
-            )}
-            <p className="mt-2 t-meta text-[var(--grey)]">
-              {onCode
-                ? `Sent to ${email.trim()}. Enter the code to confirm this address. It is not your password.`
-                : "We will send a code to confirm this address. The code is not your password. You can change the password later in Profile."}
-            </p>
-          </Zone>
-          <Rule />
-          <Zone label="">
-            <button
-              type="submit"
-              disabled={busy || (onCode ? code.trim() === "" : email.trim() === "" || signupPassword.trim().length < PASSWORD_MIN)}
-              className={PRIMARY}
-            >
-              Continue
-            </button>
-            {onCode ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void submitEmail()}
-                className={`press mt-6 block t-meta text-[var(--ink)] ${UNDERLINE} disabled:text-[var(--grey)] [-webkit-tap-highlight-color:transparent]`}
-                style={{ textDecorationColor: "rgba(17,17,17,0.4)" }}
-              >
-                Resend code
-              </button>
-            ) : null}
-          </Zone>
-        </form>
-        <Message text={message} />
-      </main>
-    );
-  }
-
-  const ink = accepted ? "var(--ink)" : "var(--grey)";
+  const signupBlocked = email.trim() === "" || signupPassword.trim().length < PASSWORD_MIN || !accepted;
 
   return (
     <main className="compass-main h-dvh overflow-y-auto bg-white px-[var(--gutter)] pb-[max(2.5rem,env(safe-area-inset-bottom))] text-[#111]">
       <ScreenHeader title="Sign up" fallbackHref="/" />
-      <Zone label="Sign up">
-        <div className="-my-3">
-        <button type="button" onClick={openEmail} className={CHOICE} style={{ color: ink }} aria-label="Sign up with email">
-          With email
-        </button>
-        </div>
-      </Zone>
-      <Rule />
-      <Zone
-        align="start"
-        label={
-          <span className={dimConsent ? "opacity-20" : "opacity-100"} style={{ transition: "opacity 150ms linear" }}>
+      {SOCIAL_SIGNIN ? (
+        <section className="grid grid-cols-[86px_minmax(0,1fr)] items-start gap-x-[14px] border-b border-[var(--rule)] py-[18px]">
+          <div className="min-w-0">
+            <SectionNumber value="01" />
+            <span className="mt-[6px] block t-label text-[var(--grey)]">With</span>
+          </div>
+          <div className="min-w-0">
+            <SocialSignInRows from="create" next={params.get("next")} />
+          </div>
+        </section>
+      ) : null}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (codeSent) void submitCode();
+          else void submitEmail();
+        }}
+      >
+        <section className="grid grid-cols-[86px_minmax(0,1fr)] items-start gap-x-[14px] py-[18px]">
+          <div className="min-w-0">
+            <SectionNumber value={SOCIAL_SIGNIN ? "02" : "01"} />
+            <span className="mt-[6px] block t-label text-[var(--grey)]">Email</span>
+          </div>
+          <div className="min-w-0">
+            <div className="border-b border-[var(--rule)] pb-[3px]">
+              <input
+                id="register-email-field"
+                ref={emailRef}
+                type="email"
+                autoCapitalize="none"
+                autoComplete="email"
+                aria-label="Email"
+                placeholder="name@mail.com"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                className={FIELD}
+              />
+            </div>
+            <span className="mt-[14px] flex min-w-0 items-center gap-2 border-b border-[var(--rule)] pb-[3px]">
+              <input
+                type={passwordVisible ? "text" : "password"}
+                autoCapitalize="none"
+                autoComplete="new-password"
+                name="new-password"
+                aria-label="Password"
+                placeholder="Password"
+                value={signupPassword}
+                onChange={(event) => setSignupPassword(event.target.value)}
+                className={FIELD}
+              />
+              <button
+                type="button"
+                aria-label={passwordVisible ? "Hide password" : "Show password"}
+                className="shrink-0 border-0 bg-transparent p-0 text-[var(--ink)]"
+                onClick={() => setPasswordVisible((current) => !current)}
+              >
+                {passwordVisible ? <Eye className="size-4" strokeWidth={1.5} /> : <EyeOff className="size-4" strokeWidth={1.5} />}
+              </button>
+            </span>
+            {codeSent ? (
+              <div className="mt-[14px] border-b border-[var(--rule)] pb-[3px]">
+                <input
+                  id="register-code-field"
+                  ref={codeRef}
+                  inputMode="text"
+                  autoCapitalize="characters"
+                  autoComplete="one-time-code"
+                  aria-label="Code"
+                  placeholder="Code from email"
+                  value={code}
+                  onChange={(event) => setCode(event.target.value)}
+                  className={FIELD}
+                />
+              </div>
+            ) : null}
+            <p className="mt-2 t-meta text-[var(--grey)]">
+              {codeSent ? `Sent to ${email.trim()}.` : "A password is suggested. Change it if you like."}
+            </p>
+          </div>
+          <div className={dimConsent ? "mt-[18px] opacity-20" : "mt-[18px] opacity-100"} style={{ transition: "opacity 150ms linear" }}>
             <Checkbox
               id="register-consent"
               checked={accepted}
@@ -601,20 +578,39 @@ export function RegisterScreen() {
               className="mt-px block size-5 shrink-0 rounded-none border-0 p-0 leading-none focus-visible:outline-none"
               style={{ backgroundColor: "var(--sky)" }}
             />
-          </span>
-        }
-      >
-        <p
-          className="t-meta text-[#555]"
-          onClick={(event) => {
-            if ((event.target as HTMLElement).closest("a")) return;
-            agree(!accepted);
-          }}
-        >
-          I agree to the <Link href="/terms" style={LINK_LINE}>Terms & Conditions</Link> and{" "}
-          <Link href="/privacy" style={LINK_LINE}>Privacy Policy</Link>.
-        </p>
-      </Zone>
+          </div>
+          <div className="mt-[18px] min-w-0">
+            <p
+              className="t-meta text-[#555]"
+              onClick={(event) => {
+                if ((event.target as HTMLElement).closest("a")) return;
+                agree(!accepted);
+              }}
+            >
+              I agree to the <Link href="/terms" style={LINK_LINE}>Terms & Conditions</Link> and{" "}
+              <Link href="/privacy" style={LINK_LINE}>Privacy Policy</Link>.
+            </p>
+            <button
+              type="submit"
+              disabled={busy || signupBlocked || (codeSent && code.trim() === "")}
+              className={`${PRIMARY} mt-[18px] w-full`}
+            >
+              {codeSent ? "Confirm" : "Sign up"}
+            </button>
+            {codeSent ? (
+              <button
+                type="button"
+                disabled={busy || resendAt > Date.now()}
+                onClick={() => void submitEmail()}
+                className={`press mt-6 block t-meta text-[var(--ink)] ${UNDERLINE} disabled:text-[var(--grey)] [-webkit-tap-highlight-color:transparent]`}
+                style={{ textDecorationColor: "rgba(17,17,17,0.4)" }}
+              >
+                Resend code
+              </button>
+            ) : null}
+          </div>
+        </section>
+      </form>
       <Rule />
       <Zone label="Account">
         <Link href={signInHref(nextPath)} className="t-caps text-[var(--ink)]">
