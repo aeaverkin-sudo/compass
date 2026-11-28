@@ -8,8 +8,6 @@ import { useCardsHydrated } from "@/shared/hooks/use-cards-hydrated";
 import { useRegistrationRequired, useSessionBootstrap } from "@/shared/hooks/use-session-bootstrap";
 import { useStoreHydrated } from "@/shared/hooks/use-store-hydrated";
 import { signInPath } from "@/shared/lib/registered-device";
-import { deviceWasRegistered } from "@/shared/lib/registered-device";
-import { registeredSession } from "@/shared/lib/session-bootstrap";
 import { useAppStore } from "@/shared/store/app-store";
 
 function applyMainChrome() {
@@ -55,16 +53,12 @@ export default function MainPage() {
       return;
     }
     if (!cardsReady) return;
-    if (cardCount === 0 && (registeredSession() || deviceWasRegistered())) {
-      router.replace("/create?account=1");
-      return;
-    }
     if (!onboarded) router.replace("/");
   }, [hydrated, sessionReady, needsSignIn, cardsReady, onboarded, cardCount, router]);
 
   if (
     !cached &&
-    (!hydrated || !sessionReady || needsSignIn || !cardsReady || !onboarded || (cardCount === 0 && registeredSession()))
+    (!hydrated || !sessionReady || needsSignIn || !cardsReady || !onboarded)
   ) {
     return <div className="compass-main fixed inset-y-0 bg-background" aria-hidden />;
   }

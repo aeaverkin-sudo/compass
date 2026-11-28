@@ -27,7 +27,7 @@ import { dropPendingCardUpsert, dropPendingCardUpserts, forgetLibraryOwner, upse
 import { handleWithNewCode } from "@/shared/services/card-handle";
 import { NewLinkDialog } from "./new-link-dialog";
 import { dropPendingNotes } from "@/shared/services/notes-sync";
-import { COMPACT_DECK, canAddMoreCards, isCardReady, useAppStore } from "@/shared/store/app-store";
+import { COMPACT_DECK, canAddMoreCards, isCardReady, portfolioLimitNote, useAppStore } from "@/shared/store/app-store";
 import { COLUMN_GAP_PX, LABEL_COLUMN_PX } from "@/shared/layout/axes";
 import { cn } from "@/lib/utils";
 
@@ -155,6 +155,7 @@ export function ProfileScreen() {
   const setCompactView = useAppStore((state) => state.setCompactView);
   const compactView = useAppStore((state) => state.user.compactView);
   const updateCard = useAppStore((state) => state.updateCard);
+  const setCurrentCardIndex = useAppStore((state) => state.setCurrentCardIndex);
   const portfolioLimit = account?.portfolioLimit ?? null;
   const [busy, setBusy] = useState(false);
   const [portfoliosOpen, setPortfoliosOpen] = useState(false);
@@ -214,6 +215,11 @@ export function ProfileScreen() {
   const openPortfolioForm = () => {
     if (portfolioLimit === null || !canAddMoreCards(cards, portfolioLimit)) return;
     requestAddSlide();
+    router.push("/main");
+  };
+
+  const openPortfolio = (index: number) => {
+    setCurrentCardIndex(index);
     router.push("/main");
   };
 
@@ -465,19 +471,34 @@ export function ProfileScreen() {
         {portfoliosOpen ? (
           <div className="pt-[18px]" style={{ paddingLeft: LABEL_COLUMN_PX + COLUMN_GAP_PX }}>
             <ul className="space-y-6">
-              {cards.map((card) => {
+              {cards.map((card, index) => {
                 const ready = isCardReady(card);
                 const photo = cardPhotoSrc(card);
                 return (
                   <li key={card.id} className="flex gap-4">
-                    {photo ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={photo} alt="" className={cn("size-12 object-cover", photoSlotLookClass("shadow"))} />
-                    ) : (
-                      <span className={cn("size-12 shrink-0 bg-white", photoSlotLookClass("shadow"))} />
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => openPortfolio(index)}
+                      className="shrink-0 border-0 bg-transparent p-0"
+                    >
+                      {photo ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={photo} alt="" className={cn("size-12 object-cover", photoSlotLookClass("shadow"))} />
+                      ) : (
+                        <span className={cn("block size-12 shrink-0 bg-white", photoSlotLookClass("shadow"))} />
+                      )}
+                    </button>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate t-body">{card.displayName.trim() || "Untitled"}</p>
+                      <button
+                        type="button"
+                        onClick={() => openPortfolio(index)}
+                        className="block w-full border-0 bg-transparent p-0 text-left"
+                      >
+                        <span className="block truncate t-body text-[var(--ink)]">{card.displayName.trim() || "Untitled"}</span>
+                        {ready ? null : (
+                          <span className="mt-1 block t-meta text-[var(--ink)]">Inactive until you add a name.</span>
+                        )}
+                      </button>
                       {ready ? (
                         <>
                           {walletOff && inWallet[card.id] !== true ? null : inWallet[card.id] === true ? (
@@ -502,9 +523,7 @@ export function ProfileScreen() {
                             NEW LINK
                           </button>
                         </>
-                      ) : (
-                        <p className="mt-1 t-meta text-[var(--ink)]">Inactive until you add a name.</p>
-                      )}
+                      ) : null}
                     </div>
                   </li>
                 );
@@ -521,6 +540,10 @@ export function ProfileScreen() {
                   <MarkPlus size={23} className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
                 </button>
               </div>
+            ) : portfolioLimit !== null && cards.length >= portfolioLimit ? (
+              <p className={cn("m-0 t-body text-[var(--ink)]", cards.length > 0 && "mt-6")}>
+                {portfolioLimitNote(cards.length, portfolioLimit)}
+              </p>
             ) : null}
           </div>
         ) : null}

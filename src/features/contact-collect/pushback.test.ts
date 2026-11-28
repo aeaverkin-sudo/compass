@@ -324,9 +324,9 @@ test("the route prepares a draft, records the opened link once, and does not sen
   const deleted = readFileSync(new URL("../../../главный-экран/components/portfolio-delete.tsx", import.meta.url), "utf8");
   const main = readFileSync(new URL("../../app/main/page.tsx", import.meta.url), "utf8");
   const deck = readFileSync(new URL("../../../главный-экран/components/main-screen.tsx", import.meta.url), "utf8");
-  assert.match(deleted, /router\.replace\("\/create\?account=1"\)/);
+  assert.equal(deleted.includes('router.replace("/create?account=1")'), false);
   assert.match(deleted, /forgetEditHold/);
-  assert.match(main, /deviceWasRegistered\(\)/);
+  assert.equal(main.includes('router.replace("/create?account=1")'), false);
   assert.match(deck, /deviceWasRegistered\(\)/);
   assert.match(card, /ContactIdentityRow/);
   assert.equal(card.includes("size-[128px]"), false);

@@ -581,7 +581,7 @@ export function MainScreen() {
 
   const columnRef = useRef<HTMLDivElement>(null);
   const [columnH, setColumnH] = useState(0);
-  const layout = useMainLayout(cardCount === 0 ? undefined : columnH > 0 ? columnH : null);
+  const layout = useMainLayout(columnH > 0 ? columnH : null);
 
   useLayoutEffect(() => {
     if (addSlideWasShown.current === showAddSlide) return;
@@ -610,17 +610,6 @@ export function MainScreen() {
       window.removeEventListener("orientationchange", sync);
     };
   }, [cardCount]);
-
-  if (cardCount === 0) {
-    return (
-      <main
-        className="compass-main fixed inset-0 flex items-center justify-center bg-background"
-        aria-busy="true"
-      >
-        <p className="t-meta text-[var(--ink)]">…</p>
-      </main>
-    );
-  }
 
   const cardTopBrowse = layout?.cardTopBrowse;
   // Photo on the new slide is 30px under the header row, the same line as /create.

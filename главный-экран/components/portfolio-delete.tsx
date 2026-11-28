@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { cardInWallet } from "@/shared/lib/wallet-client";
 import { dropPendingCardUpsert } from "@/shared/services/card-sync";
@@ -22,7 +21,6 @@ export function PortfolioDeleteDialog({
   /** Other portfolios remain. Leave Edit and show one of them. */
   onKept?: () => void;
 }) {
-  const router = useRouter();
   const removeCard = useAppStore((state) => state.removeCard);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,11 +48,9 @@ export function PortfolioDeleteDialog({
         forgetEditHold();
         dropPendingCardUpsert(card.id);
         removeCard(card.id);
-        const left = useAppStore.getState().cards.length;
         setBusy(false);
         onOpenChange(false);
-        if (left === 0) router.replace("/create?account=1");
-        else onKept?.();
+        onKept?.();
         return;
       }
       const body = (await response.json()) as { error?: string };

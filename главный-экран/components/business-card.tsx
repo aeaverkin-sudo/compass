@@ -779,6 +779,17 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
           </div>
         </div>
       ) : null}
+      {blank && !compact && !editing && !readOnly && onEdit ? (
+        <div className={cn("shrink-0", sidePad && "px-[var(--gutter)]")}>
+          <OwnerCardBar
+            cardId={card.id}
+            onEdit={onEdit}
+            showWallet={false}
+            arranging={false}
+            onDoneArrange={() => {}}
+          />
+        </div>
+      ) : null}
       {bare && !readOnly ? (
         <div className={cn("compass-card-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto", sidePad && "px-[var(--gutter)]")}>
           <div>
@@ -913,7 +924,7 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
           deliveredNotes={readOnly ? deliveredNotes : undefined}
         />
       ) : null}
-      {!bare && !compact && !editing && !readOnly ? (
+      {!bare && !blank && !compact && !editing && !readOnly ? (
         <OwnerCardBar
           cardId={card.id}
           onEdit={onEdit}

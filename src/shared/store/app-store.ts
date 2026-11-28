@@ -38,7 +38,6 @@ import {
   syncItemOnCard,
   unlinkItem,
 } from "@/shared/services/card-items-sync";
-import { cardHasPhoto } from "@/shared/services/card-photo";
 import type { Card, ContactItem, User } from "@/shared/types";
 
 type OnboardingPayload = {
@@ -863,12 +862,15 @@ export function selectActiveCard(cards: Card[], currentCardIndex: number): Card 
   return cards[currentCardIndex] ?? cards[0];
 }
 
-/** One empty slot at a time: the next one opens only after the last portfolio has a photo or a name. */
+/** The next portfolio fits while the account is still under its limit. */
 export function canAddMoreCards(cards: Card[], portfolioLimit: number | null): boolean {
   if (portfolioLimit === null) return false;
-  const last = cards[cards.length - 1];
-  if (!last || (!cardHasPhoto(last) && !last.displayName.trim())) return false;
   return cards.length < portfolioLimit;
+}
+
+/** Shown where the plus or the form would be, once the limit is full. */
+export function portfolioLimitNote(count: number, limit: number) {
+  return `${count} of ${limit} portfolios`;
 }
 
 export function isCardReady(card: Card | null): card is Card {
