@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChevronRight, Download } from "lucide-react";
 import { MarkPlus } from "@/shared/components/mark-plus";
 import { NUMBER_CLASS } from "@/shared/components/section-number";
 import { ScreenHeader } from "@/shared/components/screen-header";
 import { requestAddSlide } from "@main/components/add-portfolio-slide";
+import { takeAccountReturnScroll } from "@main/components/add-slide-origin";
 import { MainTabs } from "@main/components/main-tabs";
 import { Zone } from "@/shared/components/zone";
 import { ConsentRefresh } from "@/shared/components/consent-refresh";
@@ -131,10 +132,10 @@ function ShareBackSetting() {
   );
 }
 
-function ProfileShell({ children }: { children: ReactNode }) {
+function ProfileShell({ children, scrollRef }: { children: ReactNode; scrollRef: RefObject<HTMLDivElement | null> }) {
   return (
     <main className="compass-main flex h-dvh flex-col overflow-hidden bg-white text-[#111]">
-      <div className="min-h-0 flex-1 overflow-y-auto px-[var(--gutter)]">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-[var(--gutter)]">
         <div className="network-scroll-spring">
           <ConsentRefresh />
           <ScreenHeader title="Account" fallbackHref="/main" />
@@ -168,6 +169,8 @@ export function ProfileScreen() {
   const walletRead = useRef(new Map<string, number>());
   const walletPollGen = useRef(new Map<string, number>());
   const walletPolls = useRef<number[]>([]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const accountScroll = useRef<number | null>(null);
   const readyWalletKey = cards.filter((card) => isCardReady(card)).map((card) => card.id).join("|");
   const signedIn = account?.registered === true;
   const canChangePassword = signedIn && account?.provider === "email";
@@ -206,6 +209,28 @@ export function ProfileScreen() {
     router.replace(signInPath());
   };
 
+  const accountReady = Boolean(account && (signedIn || account.eventPass));
+  useLayoutEffect(() => {
+    if (!accountReady) return;
+    const top = takeAccountReturnScroll();
+    if (top === null) return;
+    accountScroll.current = top;
+    setPortfoliosOpen(true);
+    try {
+      window.localStorage.setItem(PORTFOLIOS_OPEN_KEY, "1");
+    } catch {
+      /* private mode: keep the section open this visit */
+    }
+  }, [accountReady]);
+  useLayoutEffect(() => {
+    const top = accountScroll.current;
+    if (top === null || !portfoliosOpen) return;
+    const node = scrollRef.current;
+    if (!node) return;
+    node.scrollTop = top;
+    accountScroll.current = null;
+  }, [portfoliosOpen]);
+
   useEffect(() => {
     if (window.location.hash === "#portfolios") return;
     if (window.localStorage.getItem(PORTFOLIOS_OPEN_KEY) !== "1") return;
@@ -214,7 +239,7 @@ export function ProfileScreen() {
 
   const openPortfolioForm = () => {
     if (portfolioLimit === null || !canAddMoreCards(cards, portfolioLimit)) return;
-    requestAddSlide();
+    requestAddSlide(scrollRef.current?.scrollTop ?? 0);
     router.push("/main");
   };
 
@@ -366,7 +391,7 @@ export function ProfileScreen() {
 
   if (!account || (!signedIn && !eventPass)) {
     return (
-      <ProfileShell>
+      <ProfileShell scrollRef={scrollRef}>
         {!account ? (
           ready ? (
             <div className="py-[18px]">
@@ -400,7 +425,7 @@ export function ProfileScreen() {
   }
 
   return (
-    <ProfileShell>
+    <ProfileShell scrollRef={scrollRef}>
       {eventPass ? (
         <Zone label="Event pass" align="start" rule>
           <p className={ZONE_VALUE}>

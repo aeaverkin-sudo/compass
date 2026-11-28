@@ -10,8 +10,7 @@ import { bindKeyboardLift } from "@/shared/hooks/use-keyboard-lift";
 import { uploadAttachment } from "@/shared/services/attachment-upload";
 import { isContactFilled } from "@/shared/services/contact-item";
 import { useAppStore } from "@/shared/store/app-store";
-
-let rebuildAddSlide = () => {};
+import { rememberAddSlideFromAccount } from "./add-slide-origin";
 
 type AddPlace = ReturnType<EntryZonesHandle["place"]>;
 
@@ -24,7 +23,7 @@ type AddDraft = {
   rowItems: [string, string][];
 };
 
-/** This tab only. A reload, Back, or closing the app drops it. No clock. */
+/** This tab only. A reload or closing the app drops it. Back keeps it. No clock. */
 let addDraft: AddDraft | null = null;
 let addDraftMuted = false;
 let addSlideWanted = false;
@@ -49,8 +48,9 @@ function clearAddDraft() {
 }
 
 /** Account asks the deck to open on the add slide. The deck consumes this once. */
-export function requestAddSlide() {
+export function requestAddSlide(scrollTop: number) {
   addSlideWanted = true;
+  rememberAddSlideFromAccount(scrollTop);
 }
 
 /** True once, after Account asked and the portfolio limit is already known. */
@@ -58,12 +58,6 @@ export function consumeAddSlideRequest(): boolean {
   if (!addSlideWanted) return false;
   addSlideWanted = false;
   return true;
-}
-
-/** Back leaves this slide mounted. Build the form again: name, photo, sections, library, More. */
-export function resetAddPortfolioForm() {
-  clearAddDraft();
-  rebuildAddSlide();
 }
 
 function readFile(file: File) {
@@ -79,7 +73,7 @@ function readFile(file: File) {
 }
 
 /**
- * The add slide. Text stays in this tab until Create, Back, or a reload.
+ * The add slide. Text stays in this tab until Create or a reload.
  * A failed save keeps it and the card id, so the next Create finishes the same card.
  */
 export function AddPortfolioSlide({
@@ -118,19 +112,7 @@ export function AddPortfolioSlide({
     return bindKeyboardLift(node);
   }, [formKey]);
   useEffect(() => {
-    rebuildAddSlide = () => {
-      if (creating.current) return;
-      cardId.current = null;
-      placed.current = new Set();
-      rowItems.current = new Map();
-      setName("");
-      setPhoto(null);
-      setNameMarked(false);
-      setError(null);
-      setFormKey((key) => key + 1);
-    };
     return () => {
-      rebuildAddSlide = () => {};
       if (addDraftMuted || creating.current) return;
       const place = zonesRef.current?.place() ?? null;
       rememberAddDraft({

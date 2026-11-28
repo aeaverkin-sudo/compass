@@ -2,6 +2,7 @@
 
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
 import {
   BROWSE_QR_SIZE,
@@ -41,7 +42,8 @@ import { flushPendingUpserts } from "@/shared/services/card-sync";
 import { dropPendingItemUpserts, flushPendingItemUpserts } from "@/shared/services/card-items-sync";
 import { BackButton } from "@/shared/components/back-button";
 import { cancelQuestionnaireCommit, releaseQuestionnaireCommit } from "@/app/create/entry-zones";
-import { consumeAddSlideRequest, resetAddPortfolioForm } from "./add-portfolio-slide";
+import { consumeAddSlideRequest } from "./add-portfolio-slide";
+import { dropAddSlideOrigin, handAddSlideToAccount } from "./add-slide-origin";
 import { armEditBack, clearEditBack, commitOpenEditLines } from "./card-edit-list";
 import { ScreenHeader } from "@/shared/components/screen-header";
 import { HEADER_ROW_PX } from "@/shared/layout/axes";
@@ -194,6 +196,7 @@ function CardDeck({
 }
 
 export function MainScreen() {
+  const router = useRouter();
   const cardCount = useAppStore((state) => state.cards.length);
   const currentCardIndex = useAppStore((state) => state.currentCardIndex);
   const setCurrentCardIndex = useAppStore((state) => state.setCurrentCardIndex);
@@ -334,9 +337,34 @@ export function MainScreen() {
   }, [currentCardIndex, cardCount]);
   useLayoutEffect(() => {
     if (portfolioLimit === null || !consumeAddSlideRequest()) return;
-    if (!showAddSlide) return;
+    if (!showAddSlide) {
+      dropAddSlideOrigin();
+      return;
+    }
     setBrowseIndex(cardCount);
   }, [portfolioLimit, showAddSlide, cardCount]);
+  const addSlideSeen = useRef(false);
+  useEffect(() => {
+    if (viewingAddSlide) {
+      addSlideSeen.current = true;
+      return;
+    }
+    if (!addSlideSeen.current) return;
+    addSlideSeen.current = false;
+    dropAddSlideOrigin();
+  }, [viewingAddSlide]);
+  const addSlideLive = useRef(false);
+  useEffect(() => {
+    addSlideLive.current = true;
+    return () => {
+      addSlideLive.current = false;
+      queueMicrotask(() => {
+        if (addSlideLive.current || !addSlideSeen.current) return;
+        addSlideSeen.current = false;
+        dropAddSlideOrigin();
+      });
+    };
+  }, []);
 
   const eventPass = account?.eventPass ?? null;
   const passes = new Map((eventPass?.passes ?? []).map((pass) => [pass.cardId, pass]));
@@ -646,7 +674,10 @@ export function MainScreen() {
           <BackButton
             fallbackHref="/main"
             onBack={() => {
-              resetAddPortfolioForm();
+              if (handAddSlideToAccount()) {
+                router.push("/profile");
+                return;
+              }
               onActiveIndexChange(Math.max(cardCount - 1, 0));
             }}
           />
