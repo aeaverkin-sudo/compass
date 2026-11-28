@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { PhotoSlotPicker } from "@landing/components/photo-slot-picker";
 import { EntryName } from "@/app/create/entry-name";
@@ -13,8 +13,56 @@ import { useAppStore } from "@/shared/store/app-store";
 
 let rebuildAddSlide = () => {};
 
+type AddPlace = ReturnType<EntryZonesHandle["place"]>;
+
+type AddDraft = {
+  name: string;
+  photo: { file: File; dataUrl: string } | null;
+  place: AddPlace | null;
+  cardId: string | null;
+  placed: string[];
+  rowItems: [string, string][];
+};
+
+/** This tab only. A reload, Back, or closing the app drops it. No clock. */
+let addDraft: AddDraft | null = null;
+let addDraftMuted = false;
+let addSlideWanted = false;
+
+function rememberAddDraft(patch: Partial<AddDraft>) {
+  if (addDraftMuted) return;
+  addDraft = {
+    name: "",
+    photo: null,
+    place: null,
+    cardId: null,
+    placed: [],
+    rowItems: [],
+    ...addDraft,
+    ...patch,
+  };
+}
+
+function clearAddDraft() {
+  addDraft = null;
+  addDraftMuted = true;
+}
+
+/** Account asks the deck to open on the add slide. The deck consumes this once. */
+export function requestAddSlide() {
+  addSlideWanted = true;
+}
+
+/** True once, after Account asked and the portfolio limit is already known. */
+export function consumeAddSlideRequest(): boolean {
+  if (!addSlideWanted) return false;
+  addSlideWanted = false;
+  return true;
+}
+
 /** Back leaves this slide mounted. Build the form again: name, photo, sections, library, More. */
 export function resetAddPortfolioForm() {
+  clearAddDraft();
   rebuildAddSlide();
 }
 
@@ -31,7 +79,7 @@ function readFile(file: File) {
 }
 
 /**
- * The add slide. Text stays here until Create. A reload drops it.
+ * The add slide. Text stays in this tab until Create, Back, or a reload.
  * A failed save keeps it and the card id, so the next Create finishes the same card.
  */
 export function AddPortfolioSlide({
@@ -48,16 +96,22 @@ export function AddPortfolioSlide({
 }) {
   const zonesRef = useRef<EntryZonesHandle>(null);
   const creating = useRef(false);
-  const cardId = useRef<string | null>(null);
-  const placed = useRef(new Set<string>());
-  const rowItems = useRef(new Map<string, string>());
-  const [name, setName] = useState("");
-  const [photo, setPhoto] = useState<{ file: File; dataUrl: string } | null>(null);
+  const saved = addDraft;
+  const cardId = useRef<string | null>(saved?.cardId ?? null);
+  const placed = useRef(new Set(saved?.placed ?? []));
+  const rowItems = useRef(new Map(saved?.rowItems ?? []));
+  const [name, setName] = useState(saved?.name ?? "");
+  const [photo, setPhoto] = useState<{ file: File; dataUrl: string } | null>(saved?.photo ?? null);
   const [nameMarked, setNameMarked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const draftReady = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const nameRef = useRef(name);
+  const photoRef = useRef(photo);
+  nameRef.current = name;
+  photoRef.current = photo;
   useEffect(() => {
     const node = scrollRef.current;
     if (!node) return;
@@ -77,8 +131,24 @@ export function AddPortfolioSlide({
     };
     return () => {
       rebuildAddSlide = () => {};
+      if (addDraftMuted || creating.current) return;
+      const place = zonesRef.current?.place() ?? null;
+      rememberAddDraft({
+        name: nameRef.current,
+        photo: photoRef.current,
+        place,
+        cardId: cardId.current,
+        placed: [...placed.current],
+        rowItems: [...rowItems.current],
+      });
     };
   }, []);
+  useLayoutEffect(() => {
+    addDraftMuted = false;
+    draftReady.current = true;
+    const place = addDraft?.place;
+    if (place) zonesRef.current?.restore(place);
+  }, [formKey]);
 
   const create = async () => {
     if (locked) {
@@ -209,6 +279,7 @@ export function AddPortfolioSlide({
       cardId.current = null;
       placed.current = new Set();
       rowItems.current = new Map();
+      clearAddDraft();
       setName("");
       setPhoto(null);
       setNameMarked(false);
@@ -219,6 +290,13 @@ export function AddPortfolioSlide({
     } finally {
       creating.current = false;
       setBusy(false);
+      if (!addDraftMuted) {
+        rememberAddDraft({
+          cardId: cardId.current,
+          placed: [...placed.current],
+          rowItems: [...rowItems.current],
+        });
+      }
     }
   };
 
@@ -238,7 +316,9 @@ export function AddPortfolioSlide({
                 onBlocked?.();
                 return;
               }
-              setPhoto(dataUrl && file ? { file, dataUrl } : null);
+              const next = dataUrl && file ? { file, dataUrl } : null;
+              setPhoto(next);
+              rememberAddDraft({ photo: next });
             }}
             sizePx={128}
             borderRadiusPx={0}
@@ -257,13 +337,21 @@ export function AddPortfolioSlide({
             }
             setNameMarked(false);
             setName(next);
+            rememberAddDraft({ name: next });
           }}
           onTouch={() => {
             if (locked) onBlocked?.();
           }}
         />
       </div>
-      <EntryZones ref={zonesRef} />
+      <EntryZones
+        ref={zonesRef}
+        onChange={() => {
+          if (!draftReady.current) return;
+          const place = zonesRef.current?.place();
+          if (place) rememberAddDraft({ place });
+        }}
+      />
       <div className="flex justify-center pt-[18px] pb-[max(24px,env(safe-area-inset-bottom))]">
         <TapButton
           type="button"

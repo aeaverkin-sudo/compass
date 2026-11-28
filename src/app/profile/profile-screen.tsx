@@ -7,6 +7,7 @@ import { ChevronRight, Download } from "lucide-react";
 import { MarkPlus } from "@/shared/components/mark-plus";
 import { NUMBER_CLASS } from "@/shared/components/section-number";
 import { ScreenHeader } from "@/shared/components/screen-header";
+import { requestAddSlide } from "@main/components/add-portfolio-slide";
 import { MainTabs } from "@main/components/main-tabs";
 import { Zone } from "@/shared/components/zone";
 import { ConsentRefresh } from "@/shared/components/consent-refresh";
@@ -153,12 +154,9 @@ export function ProfileScreen() {
   const monochrome = useAppStore((state) => state.user.monochrome);
   const setCompactView = useAppStore((state) => state.setCompactView);
   const compactView = useAppStore((state) => state.user.compactView);
-  const updateSecondCardDraft = useAppStore((state) => state.updateSecondCardDraft);
   const updateCard = useAppStore((state) => state.updateCard);
   const portfolioLimit = account?.portfolioLimit ?? null;
   const [busy, setBusy] = useState(false);
-  const creatingPortfolio = useRef(false);
-  const [portfolioBusy, setPortfolioBusy] = useState(false);
   const [portfoliosOpen, setPortfoliosOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [walletOff, setWalletOff] = useState(false);
@@ -213,11 +211,9 @@ export function ProfileScreen() {
     void Promise.resolve().then(() => setPortfoliosOpen(true));
   }, []);
 
-  const createPortfolio = () => {
-    if (creatingPortfolio.current || portfolioLimit === null || !canAddMoreCards(cards, portfolioLimit)) return;
-    creatingPortfolio.current = true;
-    setPortfolioBusy(true);
-    updateSecondCardDraft({ displayName: "" }, portfolioLimit);
+  const openPortfolioForm = () => {
+    if (portfolioLimit === null || !canAddMoreCards(cards, portfolioLimit)) return;
+    requestAddSlide();
     router.push("/main");
   };
 
@@ -515,19 +511,15 @@ export function ProfileScreen() {
               })}
             </ul>
             {portfolioLimit !== null && canAddMoreCards(cards, portfolioLimit) ? (
-              <div className={cn("flex flex-col items-start gap-4", cards.length > 0 && "mt-6")}>
-                {Array.from({ length: portfolioLimit - cards.length }, (_, index) => (
-                  <button
-                    key={index}
-                    type="button"
-                    aria-label="Create portfolio"
-                    disabled={portfolioBusy}
-                    onClick={createPortfolio}
-                    className="relative size-5 border-0 bg-transparent p-0 text-[var(--ink)] disabled:opacity-40"
-                  >
-                    <MarkPlus size={23} className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
-                  </button>
-                ))}
+              <div className={cn(cards.length > 0 && "mt-6")}>
+                <button
+                  type="button"
+                  aria-label="Create portfolio"
+                  onClick={openPortfolioForm}
+                  className="relative size-5 border-0 bg-transparent p-0 text-[var(--ink)]"
+                >
+                  <MarkPlus size={23} className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
+                </button>
               </div>
             ) : null}
           </div>

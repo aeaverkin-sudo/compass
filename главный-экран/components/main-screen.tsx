@@ -41,7 +41,7 @@ import { flushPendingUpserts } from "@/shared/services/card-sync";
 import { dropPendingItemUpserts, flushPendingItemUpserts } from "@/shared/services/card-items-sync";
 import { BackButton } from "@/shared/components/back-button";
 import { cancelQuestionnaireCommit, releaseQuestionnaireCommit } from "@/app/create/entry-zones";
-import { resetAddPortfolioForm } from "./add-portfolio-slide";
+import { consumeAddSlideRequest, resetAddPortfolioForm } from "./add-portfolio-slide";
 import { armEditBack, clearEditBack, commitOpenEditLines } from "./card-edit-list";
 import { ScreenHeader } from "@/shared/components/screen-header";
 import { HEADER_ROW_PX } from "@/shared/layout/axes";
@@ -332,6 +332,11 @@ export function MainScreen() {
   useEffect(() => {
     setBrowseIndex((index) => (index >= cardCount ? index : currentCardIndex));
   }, [currentCardIndex, cardCount]);
+  useLayoutEffect(() => {
+    if (portfolioLimit === null || !consumeAddSlideRequest()) return;
+    if (!showAddSlide) return;
+    setBrowseIndex(cardCount);
+  }, [portfolioLimit, showAddSlide, cardCount]);
 
   const eventPass = account?.eventPass ?? null;
   const passes = new Map((eventPass?.passes ?? []).map((pass) => [pass.cardId, pass]));
