@@ -38,6 +38,7 @@ import {
   syncItemOnCard,
   unlinkItem,
 } from "@/shared/services/card-items-sync";
+import { forgetCard, type DeletedCard } from "@/shared/services/deleted-cards";
 import type { Card, ContactItem, User } from "@/shared/types";
 
 type OnboardingPayload = {
@@ -49,6 +50,8 @@ type OnboardingPayload = {
 interface AppState {
   user: User;
   cards: Card[];
+  /** Portfolios removed on this device. Stored with the cards so a reload cannot send them back. */
+  deletedCards: DeletedCard[];
   currentCardIndex: number;
   contactItems: ContactItem[];
   resetApp: () => void;
@@ -214,6 +217,7 @@ export const useAppStore = create<AppState>()(
     (set, get) => ({
       user: createInitialUser(),
       cards: [],
+      deletedCards: [],
       currentCardIndex: 0,
       contactItems: [],
 
@@ -223,6 +227,7 @@ export const useAppStore = create<AppState>()(
         set({
           user: createInitialUser(),
           cards: [],
+          deletedCards: [],
           currentCardIndex: 0,
           contactItems: [],
         });
@@ -325,12 +330,13 @@ export const useAppStore = create<AppState>()(
       },
 
       removeCard: (id) => {
-        const { cards, currentCardIndex } = get();
+        const { cards, currentCardIndex, deletedCards } = get();
         const index = cards.findIndex((card) => card.id === id);
         if (index < 0) return;
         dropPendingCardUpsert(id);
+        const forgotten = forgetCard(deletedCards ?? [], id, Date.now());
         if (cards.length <= 1) {
-          set({ cards: [], currentCardIndex: 0 });
+          set({ cards: [], currentCardIndex: 0, deletedCards: forgotten });
           return;
         }
         let next = cards.filter((card) => card.id !== id);
@@ -338,7 +344,7 @@ export const useAppStore = create<AppState>()(
           next = next.map((card, position) => (position === 0 ? { ...card, listed: true } : card));
         }
         const shown = currentCardIndex >= index ? Math.max(0, currentCardIndex - 1) : currentCardIndex;
-        set({ cards: next, currentCardIndex: Math.min(shown, next.length - 1) });
+        set({ cards: next, currentCardIndex: Math.min(shown, next.length - 1), deletedCards: forgotten });
       },
 
       setCardSearchable: (id, searchable) => {
@@ -850,6 +856,7 @@ export const useAppStore = create<AppState>()(
       partialize: (state) => ({
         user: state.user,
         cards: state.cards.map(cardForDisk),
+        deletedCards: state.deletedCards,
         currentCardIndex: state.currentCardIndex,
         contactItems: state.contactItems.map(itemForDisk),
       }),

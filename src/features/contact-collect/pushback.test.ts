@@ -327,7 +327,8 @@ test("the route prepares a draft, records the opened link once, and does not sen
   assert.equal(deleted.includes('router.replace("/create?account=1")'), false);
   assert.match(deleted, /forgetEditHold/);
   assert.equal(main.includes('router.replace("/create?account=1")'), false);
-  assert.match(deck, /deviceWasRegistered\(\)/);
+  assert.match(deck, /isEmptyPortfolioShell/);
+  assert.equal(deck.includes("updateSecondCardDraft"), false);
   assert.match(card, /ContactIdentityRow/);
   assert.equal(card.includes("size-[128px]"), false);
   assert.match(card, />\s*Swap\s*</);

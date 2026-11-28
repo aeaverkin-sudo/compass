@@ -24,14 +24,11 @@ import { ContactItemChipList } from "./contact-item-chip";
 import { NotesRubric } from "./notes-rubric";
 import { useOwnerNotesDelivery } from "../hooks/use-owner-notes-delivery";
 import { useHeaderScale } from "../hooks/use-header-scale";
-import { NameOrTitleField } from "@/shared/components/name-or-title-field";
 import { HeroName } from "@/shared/components/hero-name";
 import {
   browseCardHeight,
   editCardHeight,
   CARD_HEADER_NAME_SIZE_PX,
-  CARD_PHOTO_SIZE_PX,
-  CARD_PHOTO_TOP_PX,
   LIBRARY_NAME_FADE_PX,
   CARD_FOOTER_GAP_PX,
   CARD_HEADER_PAD_PX,
@@ -306,55 +303,6 @@ function EditorialHeader({
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-function EmptyPortfolioStart({
-  card,
-  onPhotoChange,
-  onDisplayNameChange,
-  onStartBlocked,
-  onCardUpdate,
-}: {
-  card: Card;
-  onPhotoChange?: (photo: string | null, file?: File) => void;
-  onDisplayNameChange?: (displayName: string) => void;
-  onStartBlocked?: () => void;
-  onCardUpdate?: (data: Partial<Card>) => void;
-}) {
-  const face = useLiveFace(card);
-  const setPhotoLook = onCardUpdate
-    ? (look: "frame" | "shadow" | null) => onCardUpdate({ photoLook: look ?? undefined })
-    : undefined;
-  return (
-    <div className="flex w-full flex-col items-center" style={{ paddingTop: CARD_PHOTO_TOP_PX }}>
-      {onPhotoChange ? (
-        <PhotoSlotPicker
-          photo={face.photoSrc}
-          onPhotoChange={onPhotoChange}
-          sizePx={CARD_PHOTO_SIZE_PX}
-          borderRadiusPx={0}
-          onPickBlocked={onStartBlocked}
-          photoLook={face.photoLook ?? "shadow"}
-          onPhotoLook={setPhotoLook}
-        />
-      ) : null}
-      {onDisplayNameChange ? (
-        <label
-          className="w-full text-center"
-          style={{ marginTop: "2.3em", fontSize: CARD_HEADER_NAME_SIZE_PX }}
-          data-card-content
-        >
-          <NameOrTitleField
-            value={face.displayName}
-            onChange={onDisplayNameChange}
-            fontSizePx={CARD_HEADER_NAME_SIZE_PX}
-            className="px-0 py-0 text-center"
-            onEditBlocked={onStartBlocked}
-          />
-        </label>
-      ) : null}
     </div>
   );
 }
@@ -752,42 +700,21 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
             )}
             style={{ transform: fold ? `translateY(${FOLD_DROP_PX}px)` : "translateY(0px)" }}
           >
-          {blank ? (
-            <EmptyPortfolioStart
-              card={card}
-              onPhotoChange={onPhotoChange}
-              onDisplayNameChange={onDisplayNameChange}
-              onStartBlocked={onPortfolioStartBlocked}
-              onCardUpdate={onCardUpdate}
-            />
-          ) : (
-            <EditorialHeader
-              card={card}
-              positionTitle={positionTitle}
-              reserveSheetMark={ready && !readOnly && sheetIndex != null && sheetTotal != null}
-              sheetMark={readOnly ? undefined : sheetMark}
-              onPhotoChange={onPhotoChange}
-              onDisplayNameChange={onDisplayNameChange}
-              nameLocked={!editing}
-              onCardUpdate={onCardUpdate}
-              plate
-              scale={readOnly ? 1 : headerScale}
-              emptyPhotoShadow={emptyPhotoShadow}
-              pickDelayMs={delayPhoto ? HEADER_TAP_WAIT_MS : undefined}
-            />
-          )}
-          </div>
-        </div>
-      ) : null}
-      {blank && !compact && !editing && !readOnly && onEdit ? (
-        <div className={cn("shrink-0", sidePad && "px-[var(--gutter)]")}>
-          <OwnerCardBar
-            cardId={card.id}
-            onEdit={onEdit}
-            showWallet={false}
-            arranging={false}
-            onDoneArrange={() => {}}
+          <EditorialHeader
+            card={card}
+            positionTitle={positionTitle}
+            reserveSheetMark={ready && !readOnly && sheetIndex != null && sheetTotal != null}
+            sheetMark={readOnly ? undefined : sheetMark}
+            onPhotoChange={onPhotoChange}
+            onDisplayNameChange={onDisplayNameChange}
+            nameLocked={!editing}
+            onCardUpdate={onCardUpdate}
+            plate
+            scale={readOnly ? 1 : headerScale}
+            emptyPhotoShadow={emptyPhotoShadow}
+            pickDelayMs={delayPhoto ? HEADER_TAP_WAIT_MS : undefined}
           />
+          </div>
         </div>
       ) : null}
       {bare && !readOnly ? (
@@ -924,7 +851,7 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
           deliveredNotes={readOnly ? deliveredNotes : undefined}
         />
       ) : null}
-      {!bare && !blank && !compact && !editing && !readOnly ? (
+      {!bare && !compact && !editing && !readOnly ? (
         <OwnerCardBar
           cardId={card.id}
           onEdit={onEdit}

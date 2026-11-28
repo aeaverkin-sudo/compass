@@ -17,13 +17,12 @@ import { useMainLayout } from "../hooks/use-main-layout";
 import { isContactFilled } from "@/shared/services/contact-item";
 import { groupEditSections } from "@/shared/services/card-zones";
 import { publicCardUrl } from "@/shared/services/public-card-url";
-import { deviceWasRegistered } from "@/shared/lib/registered-device";
-import { registeredSession } from "@/shared/lib/session-bootstrap";
 import {
   canAddMoreCards,
   isCardReady,
   useAppStore,
 } from "@/shared/store/app-store";
+import { fullIndexFor, isEmptyPortfolioShell, shownIndexFor } from "@/shared/services/empty-portfolio";
 import { CardCarousel } from "./card-carousel";
 import { EventPassFooter } from "./event-pass-footer";
 import { QrZone } from "./qr-zone";
@@ -163,10 +162,12 @@ function CardDeck({
   const contactItems = useAppStore((state) => state.contactItems);
   const faceCards = useDeferredValue(cards);
   const faceItems = useDeferredValue(contactItems);
+  const shown = faceCards.filter((card) => !isEmptyPortfolioShell(card));
+  const shownIndex = shownIndexFor(faceCards, shown, browseIndex);
   return (
     <CardCarousel
-      cards={faceCards}
-      activeIndex={browseIndex}
+      cards={shown}
+      activeIndex={shownIndex}
       contactItems={faceItems}
       mode="browse"
       canAddCard={showAddSlide}
@@ -183,7 +184,7 @@ function CardDeck({
       onTrialSlot={onTrialSlot}
       onFill={onFill}
       onEdit={onEdit}
-      onActiveIndexChange={onActiveIndexChange}
+      onActiveIndexChange={(index) => onActiveIndexChange(fullIndexFor(faceCards, shown, index))}
       onUpdateCard={onUpdateCard}
       cardLiftPx={cardLiftPx}
       holdCardLift={holdCardLift}
@@ -201,7 +202,6 @@ export function MainScreen() {
   const currentCardIndex = useAppStore((state) => state.currentCardIndex);
   const setCurrentCardIndex = useAppStore((state) => state.setCurrentCardIndex);
   const updateCard = useAppStore((state) => state.updateCard);
-  const updateSecondCardDraft = useAppStore((state) => state.updateSecondCardDraft);
   const emptyFillHintSeen = useAppStore((state) => state.user.emptyFillHintSeen);
   const passwordHintSeen = useAppStore((state) => state.user.passwordHintSeen);
   const markEmptyFillHintSeen = useAppStore((state) => state.markEmptyFillHintSeen);
@@ -237,7 +237,6 @@ export function MainScreen() {
     pending: renamePending,
   } = useRenamePrompt();
   const openAddRef = useRef<(() => void) | null>(null);
-  const draftStarted = useRef(false);
   const [composing, setComposing] = useState(false);
   const keyboardUp = useKeyboardVisible();
   const account = useAccountStatus();
@@ -333,8 +332,29 @@ export function MainScreen() {
   }, [cardCount, showAddSlide]);
 
   useEffect(() => {
-    setBrowseIndex((index) => (index >= cardCount ? index : currentCardIndex));
+    setBrowseIndex((index) => {
+      if (index >= cardCount) return index;
+      const live = useAppStore.getState().cards;
+      const current = live[currentCardIndex];
+      if (current && isEmptyPortfolioShell(current)) {
+        const next = live.findIndex((entry) => !isEmptyPortfolioShell(entry));
+        return next >= 0 ? next : index;
+      }
+      return currentCardIndex;
+    });
   }, [currentCardIndex, cardCount]);
+  useLayoutEffect(() => {
+    const live = useAppStore.getState().cards;
+    const card = live[browseIndex];
+    if (!card || !isEmptyPortfolioShell(card)) return;
+    const next = live.findIndex((entry) => !isEmptyPortfolioShell(entry));
+    if (next >= 0) {
+      setBrowseIndex(next);
+      if (useAppStore.getState().currentCardIndex !== next) setCurrentCardIndex(next);
+      return;
+    }
+    if (showAddSlide && browseIndex < live.length) setBrowseIndex(live.length);
+  }, [browseIndex, cardCount, setCurrentCardIndex, showAddSlide]);
   useLayoutEffect(() => {
     if (portfolioLimit === null || !consumeAddSlideRequest()) return;
     if (!showAddSlide) {
@@ -372,13 +392,6 @@ export function MainScreen() {
   const passAddHint = Boolean(
     browseId && passes.has(browseId) && shownHasBody && !passAddHintSeen && !editing && !composing && !passwordHint,
   );
-
-  useEffect(() => {
-    if (!cardsHydrated || cardCount > 0 || portfolioLimit === null || draftStarted.current) return;
-    if (registeredSession() || deviceWasRegistered()) return;
-    draftStarted.current = true;
-    updateSecondCardDraft({ displayName: "" }, portfolioLimit);
-  }, [cardsHydrated, cardCount, portfolioLimit, updateSecondCardDraft]);
 
   useEffect(() => {
     if (!cardsHydrated) return;
@@ -547,12 +560,9 @@ export function MainScreen() {
     clearEditBack();
     if (editTapBlocked() || renamePending()) return;
     const { cards: liveCards, currentCardIndex: index } = useAppStore.getState();
-    if (needsAccount && !liveCards[index]) {
-      showGate();
+    if (!liveCards[index] || isEmptyPortfolioShell(liveCards[index])) {
+      if (needsAccount) showGate();
       return;
-    }
-    if (!liveCards[index] && portfolioLimit !== null) {
-      updateSecondCardDraft({ displayName: "" }, portfolioLimit);
     }
     const cardId = useAppStore.getState().cards[useAppStore.getState().currentCardIndex]?.id;
     noteEditName(cardId);
@@ -561,7 +571,7 @@ export function MainScreen() {
     setOpenItemId(null);
     setEditing(true);
     if (cardId) rememberEdit(cardId);
-  }, [needsAccount, noteEditName, portfolioLimit, rememberEdit, renamePending, showGate, updateSecondCardDraft]);
+  }, [needsAccount, noteEditName, rememberEdit, renamePending, showGate]);
   const onEditCard = useCallback((cardId: string) => {
     const index = useAppStore.getState().cards.findIndex((entry) => entry.id === cardId);
     if (index >= 0) {

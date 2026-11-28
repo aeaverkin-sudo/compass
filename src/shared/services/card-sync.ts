@@ -7,6 +7,7 @@ import { asCardStatus } from "@/shared/lib/card-status";
 import { createBrowserSupabaseClient } from "@/shared/lib/supabase/browser";
 import { editHeld, heldCardWrite, noteHeldHydrate, sendUnsentEdit, settleEditHold } from "@/shared/services/edit-hold";
 import { readPortfolio } from "@/shared/lib/fill-place";
+import { forgottenCardIds, pruneDeletedCards } from "@/shared/services/deleted-cards";
 
 const UPSERT_DEBOUNCE_MS = 400;
 const PUBLIC_TOKEN_LENGTH = 21;
@@ -174,8 +175,13 @@ function createdTime(card: Card) {
   return Number.isNaN(time) ? Number.MAX_SAFE_INTEGER : time;
 }
 
-/** Order is fixed by creation date; is_primary never moves a card. Server scalars win on the same id, except a blank server name. Local-only cards get a UUID. */
-export function mergeCardScalars(local: Card[], remote: CardRow[]): Card[] {
+/**
+ * Order is fixed by creation date; is_primary never moves a card.
+ * Server scalars win on the same id, except a blank server name.
+ * A local card with no server row stays, so one that has not been saved yet is not lost.
+ * It is dropped only when its id is in `deletedIds`: that one was removed on this device and must not be sent back.
+ */
+export function mergeCardScalars(local: Card[], remote: CardRow[], deletedIds?: ReadonlySet<string>): Card[] {
   const remoteById = new Map(remote.map((row) => [row.id, row]));
   const seen = new Set<string>();
   const next: Card[] = [];
@@ -187,6 +193,7 @@ export function mergeCardScalars(local: Card[], remote: CardRow[]): Card[] {
       next.push(overlayScalars(card, row));
       continue;
     }
+    if (deletedIds?.has(card.id)) continue;
     next.push(ensureCardIdentity(card));
   }
 
@@ -634,20 +641,30 @@ async function runHydrate() {
   if ((await sessionUserId()) !== ownerId) return;
   if (libraryIsSomeoneElse(ownerId)) await dropLocalCards("all");
   const local = useAppStore.getState().cards;
+  const now = Date.now();
+  const deleted = useAppStore.getState().deletedCards ?? [];
+  const remoteIds = new Set(remote.map((row) => row.id));
   const merged = handlesForCards(
-    mergeCardScalars(local, remote).map((card) => {
+    mergeCardScalars(local, remote, forgottenCardIds(deleted, now)).map((card) => {
       const status = statusForPublish(card);
       return status === card.status ? card : { ...card, status };
     }),
   );
+  const nextDeleted = pruneDeletedCards(deleted, now, remoteIds);
   const unchanged =
     merged.length === local.length && merged.every((card, index) => scalarsEqual(card, local[index]!));
+  const deletedSame =
+    nextDeleted.length === deleted.length &&
+    nextDeleted.every((row, index) => row.id === deleted[index]?.id && row.deletedAt === deleted[index]?.deletedAt);
 
-  if (!unchanged) {
+  if (!unchanged || !deletedSame) {
     const { currentCardIndex } = useAppStore.getState();
     const currentId = local[currentCardIndex]?.id;
     const kept = currentId ? merged.findIndex((card) => card.id === currentId) : -1;
-    useAppStore.setState(kept >= 0 ? { cards: merged, currentCardIndex: kept } : { cards: merged });
+    useAppStore.setState({
+      ...(unchanged ? {} : kept >= 0 ? { cards: merged, currentCardIndex: kept } : { cards: merged }),
+      ...(deletedSame ? {} : { deletedCards: nextDeleted }),
+    });
   }
 
   const hasPortfolio = merged.some(
