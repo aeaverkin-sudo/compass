@@ -63,6 +63,7 @@ export function HeroName({
   maxLines = 2,
   align = "bottom",
   ruled = false,
+  emptyPx,
   tone = "ink",
   locked = false,
   measureWidthPx,
@@ -81,6 +82,8 @@ export function HeroName({
   align?: "bottom" | "center";
   /** Questionnaire only: two writing lines, each with a thin black rule. */
   ruled?: boolean;
+  /** Empty questionnaire caret. Absent keeps the 15.5px hint. */
+  emptyPx?: number;
   /** A suggested name is the same size, drawn grey until the row is touched. */
   tone?: "ink" | "placeholder";
   /**
@@ -173,14 +176,15 @@ export function HeroName({
   const rolePad = descender + (roleBelow ? HERO_ROLE_GAP_PX : 0);
   /** Empty questionnaire: the caret uses the t-body hint, not the hero size. */
   const hintLine = ruled && empty;
+  const hintPx = emptyPx && emptyPx > 0 ? emptyPx : 15.5;
   const lineStyle = hintLine
     ? {
-        fontSize: 15.5,
+        fontSize: hintPx,
         lineHeight: 1.45,
         fontWeight: 400,
         letterSpacing: "-0.015em",
         boxSizing: "border-box" as const,
-        height: 15.5 * 1.45,
+        height: hintPx * 1.45,
         padding: 0,
       }
     : {
