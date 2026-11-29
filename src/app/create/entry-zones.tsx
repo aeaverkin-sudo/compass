@@ -11,7 +11,7 @@ import { openContactAttachmentPicker } from "@landing/components/photo-input-uti
 import { decideComposerLine } from "@/app/create/composer-line";
 import { LibraryLine, SectionWriteLine } from "@/shared/components/section-write-line";
 import { Checkbox } from "@/shared/components/ui/checkbox";
-import { isProseValue, groupLibrary, labeledEntryLine, nextExtraZoneId, nextHeaderChoice, suggestedSectionTitle } from "@/shared/services/card-zones";
+import { isProseValue, carriedCustomZones, groupLibrary, labeledEntryLine, nextExtraZoneId, nextHeaderChoice, suggestedSectionTitle } from "@/shared/services/card-zones";
 import { createEmptyContactItem, isContactFilled, normalizeContactItem } from "@/shared/services/contact-item";
 import { useAppStore } from "@/shared/store/app-store";
 import { entryLineIsRed } from "@/shared/services/entry-line";
@@ -119,6 +119,32 @@ function blankCustom(zones: EntryZone[]) {
   return zones.find((zone) => zone.custom && !zone.title.trim() && zone.rows.length === 0) ?? null;
 }
 
+/** The seven starters, then custom shelves already named on earlier portfolios. */
+function zonesWithCarried(
+  cards: Parameters<typeof carriedCustomZones>[0],
+  current: EntryZone[] = STARTERS,
+  dropped?: ReadonlySet<string>,
+): EntryZone[] {
+  const carried = carriedCustomZones(cards).filter((zone) => !dropped?.has(zone.id));
+  const starters = current.filter((zone) => !zone.custom);
+  const custom = current.filter((zone) => zone.custom && !dropped?.has(zone.id));
+  const carriedIds = new Set<string>(carried.map((zone) => zone.id));
+  const merged = [
+    ...carried.map((zone) => {
+      const local = custom.find((entry) => entry.id === zone.id);
+      if (!local) return { id: zone.id, title: zone.title, custom: true, rows: [] };
+      if (!local.title.trim() && local.rows.length === 0) return { ...local, title: zone.title };
+      return local;
+    }),
+    ...custom.filter((zone) => !carriedIds.has(zone.id)),
+  ];
+  const same =
+    merged.length === custom.length &&
+    merged.every((zone, index) => zone === custom[index]) &&
+    !current.some((zone) => dropped?.has(zone.id));
+  return same ? current : [...starters, ...merged];
+}
+
 function storedLine(value: string, zoneId?: string) {
   return normalizeContactItem(createEmptyContactItem(0), value, zoneId).value;
 }
@@ -150,7 +176,7 @@ function titled(zone: EntryZone, value: string, fileType?: AttachmentContactType
 }
 
 export const EntryZones = forwardRef<EntryZonesHandle, EntryZonesProps>(function EntryZones({ onChange }, ref) {
-  const [zones, setZones] = useState<EntryZone[]>(STARTERS);
+  const [zones, setZones] = useState<EntryZone[]>(() => zonesWithCarried(useAppStore.getState().cards));
   const [seedId, setSeedId] = useState<string | null>(null);
   const [seedText, setSeedText] = useState("");
   const [editKey, setEditKey] = useState<string | null>(null);
@@ -176,6 +202,8 @@ export const EntryZones = forwardRef<EntryZonesHandle, EntryZonesProps>(function
   const valueRef = useRef<WrapFieldHandle>(null);
   const composerRefs = useRef(new Map<string, WrapFieldHandle>());
   const pickedRef = useRef<string[]>([]);
+  const holdSeed = useRef(false);
+  const droppedCustom = useRef(new Set<string>());
   const commitLineRef = useRef<(zoneId: string, text: string) => void>(() => undefined);
   const focusValue = useRef(false);
   const onChangeRef = useRef(onChange);
@@ -219,6 +247,7 @@ export const EntryZones = forwardRef<EntryZonesHandle, EntryZonesProps>(function
         picked: pickedRef.current,
       }),
       restore: (place) => {
+        holdSeed.current = true;
         const zones = place.zones.map((zone) => ({
           id: zone.id,
           title: zone.title,
@@ -322,6 +351,11 @@ export const EntryZones = forwardRef<EntryZonesHandle, EntryZonesProps>(function
   useEffect(() => {
     onChangeRef.current?.();
   }, [zones, editKey, editText, seedId, seedText, headerKey, picked]);
+
+  useEffect(() => {
+    if (holdSeed.current) return;
+    setZones((current) => zonesWithCarried(libraryCards, current, droppedCustom.current));
+  }, [libraryCards]);
 
   useEffect(() => {
     if (!armed) return;
@@ -538,20 +572,21 @@ export const EntryZones = forwardRef<EntryZonesHandle, EntryZonesProps>(function
   const custom = zones.filter((zone) => zone.custom);
   const showMore = emptyFold.length > 0;
   const showRest = !showMore || moreOpen;
-  const libraryGroups = opened
-    ? groupLibrary(
-        libraryItems.filter(isContactFilled),
-        { contactItemIds: [] },
-        libraryCards.map((card) => ({
-          id: card.id,
-          contactItemIds: card.contactItemIds,
-          itemZones: card.itemZones,
-          rubricLabels: card.rubricLabels,
-          hiddenZones: card.hiddenZones,
-          rubricOrder: card.rubricOrder,
-        })),
-      )
-    : [];
+  const libraryGroups =
+    opened || zones.some((zone) => zone.custom)
+      ? groupLibrary(
+          libraryItems.filter(isContactFilled),
+          { contactItemIds: [] },
+          libraryCards.map((card) => ({
+            id: card.id,
+            contactItemIds: card.contactItemIds,
+            itemZones: card.itemZones,
+            rubricLabels: card.rubricLabels,
+            hiddenZones: card.hiddenZones,
+            rubricOrder: card.rubricOrder,
+          })),
+        )
+      : [];
   const openSection = (zoneId: string) => {
     setOpened(true);
     focusValue.current = true;
@@ -562,10 +597,11 @@ export const EntryZones = forwardRef<EntryZonesHandle, EntryZonesProps>(function
         const hint = zone.custom ? NEW_HINT : HINTS[zone.id];
         const about = zone.id === "about";
         const promotable = zone.id === "position" || zone.id === "company";
-        const spareCount = opened
-          ? (libraryGroups.find((group) => group.id === zone.id)?.rows.length ?? 0)
-          : 0;
-        const above = zone.rows.length + spareCount > 0;
+        const libraryRows =
+          opened || zone.custom
+            ? (libraryGroups.find((group) => group.id === zone.id)?.rows ?? [])
+            : [];
+        const above = zone.rows.length + libraryRows.length > 0;
         return (
           <section key={zone.id} className="grid grid-cols-[86px_minmax(0,1fr)] items-start gap-x-[14px] border-b border-[var(--rule)] py-[18px]">
             <div className="min-w-0">
@@ -575,6 +611,7 @@ export const EntryZones = forwardRef<EntryZonesHandle, EntryZonesProps>(function
                 armed={armed === `digit:${zone.id}`}
                 onArm={() => setArmed(`digit:${zone.id}`)}
                 onDelete={() => {
+                  if (zone.custom) droppedCustom.current.add(zone.id);
                   if (zone.rows.some((row) => row.key === headerRef.current)) rememberHeader(null);
                   setZones((current) => current.filter((entry) => entry.id !== zone.id));
                   setArmed(null);
@@ -641,7 +678,7 @@ export const EntryZones = forwardRef<EntryZonesHandle, EntryZonesProps>(function
               </div>
             </div>
             <div className="flex min-w-0 flex-col">
-              {!opened && zone.rows.length === 0 ? (
+              {!opened && zone.rows.length === 0 && libraryRows.length === 0 ? (
                 <button
                   type="button"
                   className="t-body min-h-11 w-full border-0 bg-transparent p-0 text-left text-[var(--placeholder)]"
@@ -652,8 +689,7 @@ export const EntryZones = forwardRef<EntryZonesHandle, EntryZonesProps>(function
               ) : (
                 <>
                   <div className="flex flex-col gap-[10px]">
-                    {opened
-                      ? (libraryGroups.find((group) => group.id === zone.id)?.rows ?? []).flatMap((row) => {
+                    {libraryRows.flatMap((row) => {
                           const item = row.item;
                           if (!item || zone.rows.some((entry) => entry.itemId === item.id)) return [];
                           const checked = picked.includes(item.id);
@@ -673,8 +709,7 @@ export const EntryZones = forwardRef<EntryZonesHandle, EntryZonesProps>(function
                               }
                             />,
                           ];
-                        })
-                      : null}
+                        })}
                     {zone.rows.map((row) =>
                       editKey === row.key ? (
                         <div key={row.key} data-entry-row={row.key} className="min-w-0">

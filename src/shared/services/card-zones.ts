@@ -37,6 +37,38 @@ export function nextExtraZoneId(order: string[]): `extra-${number}` {
   return `extra-${max + 1}`;
 }
 
+/** Custom shelves already named on earlier portfolios, oldest first. A later rename wins. Untitled ones stay out. */
+export function carriedCustomZones(
+  cards: readonly {
+    createdAt?: string;
+    rubricOrder?: readonly string[];
+    rubricLabels?: Readonly<Record<string, string>>;
+  }[],
+): { id: `extra-${number}`; title: string }[] {
+  const ordered = [...cards].sort((a, b) => (a.createdAt ?? "\uffff").localeCompare(b.createdAt ?? "\uffff"));
+  const ids: `extra-${number}`[] = [];
+  const titles = new Map<string, string>();
+  const seen = new Set<string>();
+  const take = (raw: string) => {
+    if (!isExtraZoneId(raw) || seen.has(raw)) return;
+    seen.add(raw);
+    ids.push(raw);
+  };
+  for (const card of ordered) {
+    for (const raw of card.rubricOrder ?? []) take(raw);
+    for (const [raw, label] of Object.entries(card.rubricLabels ?? {})) {
+      if (!isExtraZoneId(raw)) continue;
+      const title = label.trim();
+      if (title) titles.set(raw, title);
+      take(raw);
+    }
+  }
+  return ids.flatMap((id) => {
+    const title = titles.get(id);
+    return title ? [{ id, title }] : [];
+  });
+}
+
 /** The questionnaire shelves, in that order. An empty one stays in Edit unless it was hidden. */
 export const BASE_EDIT_ZONES: readonly CardZoneId[] = [
   "position",
