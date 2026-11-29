@@ -108,15 +108,6 @@ const PRIMARY =
 const UNDERLINE = "underline decoration-[0.5px] underline-offset-[3px]";
 const PASSWORD_MIN = 8;
 const RESEND_WAIT_MS = 60_000;
-const PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-function suggestedPassword() {
-  const bytes = new Uint8Array(8);
-  crypto.getRandomValues(bytes);
-  let raw = "";
-  for (const byte of bytes) raw += PASSWORD_ALPHABET[byte % PASSWORD_ALPHABET.length] ?? "A";
-  return `${raw.slice(0, 4)}-${raw.slice(4)}`;
-}
 
 function Message({ text }: { text: string | null }) {
   if (!text) return null;
@@ -196,11 +187,6 @@ export function RegisterScreen() {
     const draft = readSignInEmail();
     if (draft !== null && draft !== emailed) clearSignInEmail();
   }, [emailed]);
-
-  useEffect(() => {
-    if (signinOnly) return;
-    setSignupPassword((current) => current || suggestedPassword());
-  }, [signinOnly]);
 
   useEffect(() => {
     if (!resendAt) return;
@@ -566,7 +552,7 @@ export function RegisterScreen() {
               </div>
             ) : null}
             <p className="mt-2 t-meta text-[var(--grey)]">
-              {codeSent ? `Sent to ${email.trim()}.` : "A password is suggested. Change it if you like."}
+              {codeSent ? `Sent to ${email.trim()}.` : "Minimum 8 characters."}
             </p>
           </div>
           <div className={dimConsent ? "mt-[18px] opacity-20" : "mt-[18px] opacity-100"} style={{ transition: "opacity 150ms linear" }}>
