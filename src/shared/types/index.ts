@@ -146,8 +146,6 @@ export interface User {
   addLibraryHintSeen?: boolean;
   /** True once a guest's event pass has shown what to add next. */
   passAddHintSeen?: boolean;
-  /** True once the one-time password reminder has been shown on the portfolio. */
-  passwordHintSeen?: boolean;
   /** Where the QR side rail sits: beside the QR or beside the photo. */
   railDock?: "qr" | "photo";
   /** The side rail's look: the photo's shadow. Absent is Basic, the plain sky bar. */

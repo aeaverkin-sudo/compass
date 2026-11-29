@@ -203,9 +203,7 @@ export function MainScreen() {
   const setCurrentCardIndex = useAppStore((state) => state.setCurrentCardIndex);
   const updateCard = useAppStore((state) => state.updateCard);
   const emptyFillHintSeen = useAppStore((state) => state.user.emptyFillHintSeen);
-  const passwordHintSeen = useAppStore((state) => state.user.passwordHintSeen);
   const markEmptyFillHintSeen = useAppStore((state) => state.markEmptyFillHintSeen);
-  const markPasswordHintSeen = useAppStore((state) => state.markPasswordHintSeen);
   const passAddHintSeen = useAppStore((state) => state.user.passAddHintSeen);
   const markPassAddHintSeen = useAppStore((state) => state.markPassAddHintSeen);
   const [editing, setEditing] = useState(false);
@@ -244,9 +242,7 @@ export function MainScreen() {
   const photoMissed = useSyncExternalStore(subscribePhotoMissed, readPhotoMissed, () => null);
   const needsAccount = account !== null && !account.registered;
   const [gateNonce, setGateNonce] = useState<number | null>(null);
-  const [passwordHint, setPasswordHint] = useState(false);
   const clearGate = useCallback(() => setGateNonce(null), []);
-  const dismissPasswordHint = useCallback(() => setPasswordHint(false), []);
   const showGate = useCallback(() => setGateNonce(Date.now()), []);
   const onComposingChange = useCallback((open: boolean) => setComposing(open), []);
   editingRef.current = editing;
@@ -390,7 +386,7 @@ export function MainScreen() {
   const passes = new Map((eventPass?.passes ?? []).map((pass) => [pass.cardId, pass]));
   const cardReady = Boolean(browseId && (passes.has(browseId) || nameReady));
   const passAddHint = Boolean(
-    browseId && passes.has(browseId) && shownHasBody && !passAddHintSeen && !editing && !composing && !passwordHint,
+    browseId && passes.has(browseId) && shownHasBody && !passAddHintSeen && !editing && !composing,
   );
 
   useEffect(() => {
@@ -439,13 +435,6 @@ export function MainScreen() {
   }, [editing]);
 
   useEffect(() => dropEditHold, []);
-
-  useEffect(() => {
-    if (composing || passwordHintSeen || passwordHint) return;
-    if (!account?.registered || account.provider !== "email") return;
-    markPasswordHintSeen();
-    setPasswordHint(true);
-  }, [account, composing, markPasswordHintSeen, passwordHint, passwordHintSeen]);
 
   useEffect(() => {
     if (!firstFilled || emptyFillHintSeen) return;
@@ -711,17 +700,13 @@ export function MainScreen() {
         />
       ) : null}
 
-      {passwordHint && !composing ? (
-        <InfoNotice text="You can change your password in Account." onDone={dismissPasswordHint} />
-      ) : null}
-
       {passAddHint ? <SkyHint text={PASS_ADD_HINT} onDone={markPassAddHintSeen} /> : null}
 
       {cardReady && shownHasBody ? (
-        <InstallHint paused={editing || composing || passAddHint || passwordHint || gateNonce !== null} />
+        <InstallHint paused={editing || composing || passAddHint || gateNonce !== null} />
       ) : null}
       <BrowserHandoff
-        paused={editing || composing || passAddHint || passwordHint || gateNonce !== null}
+        paused={editing || composing || passAddHint || gateNonce !== null}
         registered={account?.registered === true}
       />
 
@@ -828,30 +813,6 @@ function DeleteSlot({
   });
   if (!card) return null;
   return <PortfolioDeleteDialog card={card} open={open} onOpenChange={onOpenChange} onKept={onKept} />;
-}
-
-function InfoNotice({ text, onDone }: { text: string; onDone: () => void }) {
-  const [shown, setShown] = useState(false);
-
-  useEffect(() => {
-    const appear = window.requestAnimationFrame(() => setShown(true));
-    const fade = window.setTimeout(() => setShown(false), 5000);
-    const done = window.setTimeout(onDone, 6200);
-    return () => {
-      window.cancelAnimationFrame(appear);
-      window.clearTimeout(fade);
-      window.clearTimeout(done);
-    };
-  }, [onDone]);
-
-  return (
-    <p
-      className="pointer-events-none absolute top-1/2 left-1/2 z-40 max-w-[280px] -translate-x-1/2 -translate-y-1/2 bg-sky px-5 py-4 text-center t-body text-[var(--ink)] transition-opacity duration-1000 ease-out"
-      style={{ opacity: shown ? 1 : 0 }}
-    >
-      {text}
-    </p>
-  );
 }
 
 function GateNotice({ nonce, onDone }: { nonce: number; onDone: () => void }) {

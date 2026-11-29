@@ -55,49 +55,10 @@ import { signInHref, type EntryInput } from "./door";
 import { EntryName } from "./entry-name";
 import { ENTRY_MARK, EntryZones, RequiredStar, cancelQuestionnaireCommit, releaseQuestionnaireCommit, type EntryZonesHandle } from "./entry-zones";
 
-const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const PASSWORD_MIN = 8;
 const CHECK_NOTICE = "Please check the fields in red";
 
 export type { EntryInput };
-
-let issuedPassword = "";
-
-function makePassword() {
-  const bytes = new Uint8Array(8);
-  crypto.getRandomValues(bytes);
-  let raw = "";
-  for (const byte of bytes) raw += ALPHABET[byte % ALPHABET.length] ?? "A";
-  return `${raw.slice(0, 4)}-${raw.slice(4)}`;
-}
-
-function passwordNow() {
-  if (!issuedPassword) issuedPassword = makePassword();
-  return issuedPassword;
-}
-
-/** Closed password in the same shape as the open one: four marks, a hyphen, four marks. */
-function HiddenPassword({ value }: { value: string }) {
-  const tail = value.slice(-2);
-  const head = value.slice(0, -2);
-  const parts = head.split(/(-)/).filter((part) => part.length > 0);
-  return (
-    <span aria-hidden className="t-body pointer-events-none absolute inset-0 truncate text-[var(--ink)]">
-      {parts.map((part, index) =>
-        part === "-" ? (
-          <span key={index} className="relative -top-[0.12em]">
-            -
-          </span>
-        ) : (
-          <span key={index} style={{ letterSpacing: "0.16em" }}>
-            {"•".repeat(part.length)}
-          </span>
-        ),
-      )}
-      <span>{tail}</span>
-    </span>
-  );
-}
 
 function subscribeDevice() {
   return () => {};
@@ -197,8 +158,8 @@ export function EntryPage({
   const keepPlace = useRef(false);
   const submitLock = useRef(false);
   const [placeReady, setPlaceReady] = useState(false);
-  const [passwordValue, setPasswordValue] = useState<string | null>(null);
-  const passwordShown = passwordValue ?? "";
+  const [passwordValue, setPasswordValue] = useState("");
+  const passwordShown = passwordValue;
   const ready = account
     ? Boolean(name.trim() && (!needsConsent || agreed))
     : Boolean(
@@ -214,7 +175,7 @@ export function EntryPage({
   const ownerRef = useRef("");
 
   const flushPlace = () => {
-    if (!keepPlace.current || passwordValue === null) return;
+    if (!keepPlace.current) return;
     const place = zonesRef.current?.place();
     if (!place) return;
     const href = window.location.pathname + window.location.search;
@@ -316,29 +277,23 @@ export function EntryPage({
           setNameLive(true);
           setEmail(guest.email);
           setEmailLive(true);
-          setPasswordValue((current) => current ?? passwordNow());
           setAgreed(guest.agreed);
           zonesRef.current?.restore(guest);
           const dataUrl = readQuestionnairePhoto(here);
           const file = dataUrl ? photoFileFromDraft(dataUrl) : null;
           if (dataUrl && file) setPhoto({ file, dataUrl });
-        } else {
-          setPasswordValue((current) => current ?? passwordNow());
         }
         clearQuestionnaireOAuth();
       } else if (returned && attempt && saved) {
         applyPortfolio(saved, returned.photoHref);
-        setPasswordValue((current) => current ?? passwordNow());
         markOAuthAttemptUsed(attempt.id);
         clearQuestionnaireOAuth();
       } else if (owned && saved) {
         applyPortfolio(saved, owned.photoHref);
-        setPasswordValue((current) => current ?? passwordNow());
         clearQuestionnaireOAuth();
       } else {
         if (saved && saved.href === here && saved.ownerId && uid && saved.ownerId !== uid) clearQuestionnaire();
         else clearQuestionnaireOAuth();
-        setPasswordValue((current) => current ?? passwordNow());
       }
       if (cancel) return;
       setPlaceReady(true);
@@ -858,19 +813,17 @@ export function EntryPage({
                     style={{ color: emailMarked ? ENTRY_MARK : emailLive ? "var(--ink)" : "var(--placeholder)" }}
                   />
                   <span className="flex min-w-0 items-center gap-2 border-b border-[var(--rule)]">
-                    <span className="relative min-w-0 flex-1">
-                      <input
-                        type="text"
-                        autoComplete="new-password"
-                        name="password"
-                        aria-label="Password"
-                        value={passwordShown}
-                        onChange={(event) => setPasswordValue(event.target.value)}
-                        className="t-body m-0 w-full min-w-0 border-0 bg-transparent p-0 outline-none"
-                        style={{ color: passwordVisible ? "var(--ink)" : "transparent", caretColor: "var(--ink)" }}
-                      />
-                      {passwordVisible ? null : <HiddenPassword value={passwordShown} />}
-                    </span>
+                    <input
+                      type={passwordVisible ? "text" : "password"}
+                      autoCapitalize="none"
+                      autoComplete="new-password"
+                      name="new-password"
+                      aria-label="Password"
+                      placeholder="Password"
+                      value={passwordShown}
+                      onChange={(event) => setPasswordValue(event.target.value)}
+                      className="t-body m-0 w-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[var(--ink)] outline-none placeholder:text-[var(--placeholder)]"
+                    />
                     <button
                       type="button"
                       aria-label={passwordVisible ? "Hide password" : "Show password"}
@@ -890,13 +843,12 @@ export function EntryPage({
                       autoComplete="one-time-code"
                       name="one-time-code"
                       aria-label="Code"
-                      placeholder="Code"
+                      placeholder="6-digit code from email"
                       value={code}
                       onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
                       className="t-body m-0 w-full border-0 border-b border-[var(--rule)] bg-transparent p-0 text-[var(--ink)] outline-none placeholder:text-[var(--placeholder)]"
                     />
                   ) : null}
-                  <p className="m-0 t-meta text-[var(--ink)]">You can change it anytime in Profile.</p>
                   {sentNote ? <p className="m-0 t-meta text-[var(--ink)]">{sentNote}</p> : null}
                   <span className="flex min-w-0 items-center gap-2">
                     <label htmlFor="create-terms" className="t-meta min-w-0 text-[var(--ink)]">
@@ -1102,12 +1054,14 @@ export function EntryPage({
             <span className="flex min-w-0 items-center gap-2">
               <input
                 type={passwordVisible ? "text" : "password"}
+                autoCapitalize="none"
                 autoComplete="new-password"
-                name="password"
+                name="new-password"
                 aria-label="Password"
+                placeholder="Password"
                 value={passwordShown}
                 onChange={(event) => setPasswordValue(event.target.value)}
-                className="t-body m-0 w-full min-w-0 border-0 bg-transparent p-0 text-[var(--ink)] outline-none"
+                className="t-body m-0 w-full min-w-0 border-0 bg-transparent p-0 text-[var(--ink)] outline-none placeholder:text-[var(--placeholder)]"
               />
               <button
                 type="button"
@@ -1124,9 +1078,6 @@ export function EntryPage({
               At least 8 characters.
             </p>
           ) : null}
-          <p className="m-0 t-meta text-[var(--ink)]" style={{ marginLeft: VALUE_AXIS_PX }}>
-            You can change it anytime in Profile.
-          </p>
           <div className="grid grid-cols-[86px_minmax(0,1fr)] items-center gap-x-[14px]">
             <span />
             <span className="flex min-w-0 items-center gap-2">

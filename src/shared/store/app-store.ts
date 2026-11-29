@@ -61,7 +61,6 @@ interface AppState {
   markFirstRowHintSeen: () => void;
   markAddLibraryHintSeen: () => void;
   markPassAddHintSeen: () => void;
-  markPasswordHintSeen: () => void;
   setRailDock: (dock: "qr" | "photo") => void;
   setRailLook: (look: "shadow" | null) => void;
   setMonochrome: (value: boolean) => void;
@@ -285,11 +284,6 @@ export const useAppStore = create<AppState>()(
       markAddLibraryHintSeen: () => {
         if (get().user.addLibraryHintSeen) return;
         set({ user: { ...get().user, addLibraryHintSeen: true } });
-      },
-
-      markPasswordHintSeen: () => {
-        if (get().user.passwordHintSeen) return;
-        set({ user: { ...get().user, passwordHintSeen: true } });
       },
 
       setRailDock: (dock) => {
