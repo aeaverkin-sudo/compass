@@ -1,6 +1,6 @@
 import type { ContactItem, ContactType } from "@/shared/types";
 import { classifyDescription } from "./description-analytics";
-import type { AttachmentContactType } from "./portfolio-limits";
+import { isAttachmentType, type AttachmentContactType } from "./portfolio-limits";
 
 /**
  * Portfolio item catalog — what a Compass card can hold.
@@ -726,6 +726,23 @@ export function cardItemShelfRank(item: ContactItem): number {
     return LIFESTYLE_TEXT_SHELF_RANK;
   }
   return cardShelfRank(item.type);
+}
+
+/** A named service. Mail, phone, a bare website, and files are not one. */
+export function isPlatformLink(type: ContactType): boolean {
+  if (
+    type === "email" ||
+    type === "phone" ||
+    type === "website" ||
+    type === "link" ||
+    type === "text" ||
+    type === "position" ||
+    type === "custom" ||
+    isAttachmentType(type)
+  ) {
+    return false;
+  }
+  return PORTFOLIO_ITEM_CATALOG.some((entry) => entry.type === type);
 }
 
 export function typeLabel(type: ContactType): string {

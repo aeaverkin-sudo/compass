@@ -24,6 +24,7 @@ import {
   composeCard,
   isChoosableHeader,
   isProseValue,
+  lineCaption,
   orderCardZones,
   reorderIdsInGroup,
   zoneForItem,
@@ -228,7 +229,7 @@ function ContactItemChipRow({
   const compact = size === "compact";
   const motion = typeof window !== "undefined" && prefersMotion();
 
-  const line = row.axis ? `${row.axis} / ${row.value}` : row.value;
+  const line = lineCaption(row.axis, row.value);
   const classNames = cn(
     "compass-type-value min-w-0 break-words text-left text-foreground select-none",
     lifted &&
@@ -335,12 +336,20 @@ function EditorialValue({
           "whitespace-pre-wrap",
       )}
     >
-      {row.axis ? (
+      {row.axis && row.value ? (
         <>
           {row.axis}
           {" / "}
           {value}
         </>
+      ) : row.axis ? (
+        marked ? (
+          <span className="underline decoration-[#c9c6bf] underline-offset-[3px] [text-decoration-thickness:1px]">
+            {row.axis}
+          </span>
+        ) : (
+          row.axis
+        )
       ) : (
         value
       )}
