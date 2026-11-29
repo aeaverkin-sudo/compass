@@ -11,7 +11,7 @@ import { openContactAttachmentPicker } from "@landing/components/photo-input-uti
 import { decideComposerLine } from "@/app/create/composer-line";
 import { LibraryLine, SectionWriteLine } from "@/shared/components/section-write-line";
 import { Checkbox } from "@/shared/components/ui/checkbox";
-import { isProseValue, QUESTIONNAIRE_ORDER, carriedCustomZones, groupLibrary, labeledEntryLine, lineCaption, nextExtraZoneId, nextHeaderChoice, suggestedSectionTitle } from "@/shared/services/card-zones";
+import { isProseValue, QUESTIONNAIRE_ORDER, carriedCustomZones, groupLibrary, labeledEntryLine, nextExtraZoneId, nextHeaderChoice, suggestedSectionTitle } from "@/shared/services/card-zones";
 import { createEmptyContactItem, isContactFilled, normalizeContactItem } from "@/shared/services/contact-item";
 import { useAppStore } from "@/shared/store/app-store";
 import { entryLineIsRed } from "@/shared/services/entry-line";
@@ -701,7 +701,7 @@ export const EntryZones = forwardRef<EntryZonesHandle, EntryZonesProps>(function
                           return [
                             <LibraryLine
                               key={item.id}
-                              text={lineCaption(row.axis, row.value)}
+                              text={row.value}
                               checked={checked}
                               onToggle={() =>
                                 setPicked((current) => {

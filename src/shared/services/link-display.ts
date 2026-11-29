@@ -1,5 +1,5 @@
 import type { ContactItem, ContactType } from "@/shared/types";
-import { isPlatformLink, messengerPhoneDigits, splitMessengerInput, typeLabel } from "@/shared/services/portfolio-catalog";
+import { messengerPhoneDigits, splitMessengerInput, typeLabel } from "@/shared/services/portfolio-catalog";
 import { isAttachmentType } from "@/shared/services/portfolio-limits";
 
 const RESERVED = new Set([
@@ -251,14 +251,13 @@ function source(item: ContactItem) {
 
 function prettyLink(item: ContactItem, type: ContactType) {
   const raw = source(item);
-  if (type === "website") return domainFrom(raw);
-  if (type === "appstore" || type === "playstore" || type === "applemusic") return "";
+  if (type === "website" || type === "appstore" || type === "playstore") return domainFrom(raw);
 
   const url = parseHttp(raw);
   if (!url) return raw.replace(/[?#].*$/, "");
 
   const host = hostOf(url);
-  if (host === "youtu.be") return "";
+  if (host === "youtu.be") return "Video";
   const segments = segmentsOf(url);
   const phone = messengerPhoneFromUrl(host, segments) ?? signalPhone(url);
   if (phone) return phone;
@@ -267,7 +266,6 @@ function prettyLink(item: ContactItem, type: ContactType) {
     if (type === "whatsapp" || type === "zalo" || isWhatsAppHost(host)) return handle;
     return `@${handle}`;
   }
-  if (isPlatformLink(type)) return "";
   return pathLabel(segments) ?? host;
 }
 

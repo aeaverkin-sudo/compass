@@ -20,7 +20,6 @@ import {
   isChoosableHeader,
   isExtraZoneId,
   isProseValue,
-  lineCaption,
   nextHeaderChoice,
   ZONE_HINTS,
   type CardDisplayRow,
@@ -97,7 +96,7 @@ type EditSection = {
 };
 
 function lineOf(row: CardDisplayRow) {
-  return lineCaption(row.axis, row.value);
+  return row.axis ? `${row.axis} / ${row.value}` : row.value;
 }
 
 const LINE_RED = "#E23B2F";

@@ -2,7 +2,6 @@ import { createAdminSupabaseClient } from "@/shared/lib/supabase/admin";
 import { downloadAttachmentBytes, loadAttachment } from "@/shared/services/attachment-api";
 import {
   composeCard,
-  lineCaption,
   normalizeItemZones,
   normalizeRubricLabels,
   normalizeRubricOrder,
@@ -93,8 +92,7 @@ function oneLine(text: string): string {
 /** 01 left and 02 right under the strip: the first row of each of the card's first two sections. */
 function portfolioFields(sections: CardZoneSection[]): PassField[] {
   return sections.slice(0, PORTFOLIO_FIELDS).flatMap((section, index) => {
-    const row = section.rows[0];
-    const value = oneLine(lineCaption(row?.axis ?? "", row?.value ?? ""));
+    const value = oneLine(section.rows[0]?.value ?? "");
     if (!value) return [];
     const number = String(index + 1).padStart(2, "0");
     const textAlignment = index === 0 ? "PKTextAlignmentLeft" : "PKTextAlignmentRight";

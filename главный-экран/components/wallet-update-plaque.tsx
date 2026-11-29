@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { composeCard, lineCaption, orderCardZones } from "@/shared/services/card-zones";
+import { composeCard, orderCardZones } from "@/shared/services/card-zones";
 import type { Card, ContactItem } from "@/shared/types";
 
 const APPEAR_MS = 300;
@@ -15,10 +15,7 @@ export function walletPassFace(card: Card, items: ContactItem[]): string {
     .filter((item): item is ContactItem => Boolean(item));
   const sections = orderCardZones(composeCard(linked, undefined, card).zones, card.rubricOrder).slice(0, 2);
   const rows = sections
-    .map((section) => {
-      const row = section.rows[0];
-      return `${section.id}\t${section.title}\t${lineCaption(row?.axis ?? "", row?.value ?? "")}`;
-    })
+    .map((section) => `${section.id}\t${section.title}\t${section.rows[0]?.value ?? ""}`)
     .join("\n");
   return `${card.photoAttachmentId ?? ""}\n${card.photo ?? ""}\n${card.displayName}\n${rows}`;
 }

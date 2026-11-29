@@ -1,8 +1,7 @@
 import type { ContactItem, ContactType } from "@/shared/types";
 import { createEmptyContactItem, detectContactType, itemDisplayValue, normalizeContactItem } from "./contact-item";
-import { customDisplayName } from "./link-display";
 import { isAttachmentType } from "./portfolio-limits";
-import { isPlatformLink, typeLabel } from "./portfolio-catalog";
+import { typeLabel } from "./portfolio-catalog";
 
 export const CARD_ZONES = [
   { id: "name", title: "Name" },
@@ -217,6 +216,20 @@ const LIFESTYLE_TYPES = new Set<ContactType>(["pinterest", "spotify", "applemusi
 const CONTACT_TYPES = new Set<ContactType>([
   "email",
   "phone",
+  "whatsapp",
+  "telegram",
+  "viber",
+  "signal",
+  "messenger",
+  "wechat",
+  "line",
+  "discord",
+  "kakaotalk",
+  "zalo",
+]);
+
+/** A messenger needs its name on the row. A phone number alone is indistinguishable from Phone. */
+const MESSENGER_TYPES = new Set<ContactType>([
   "whatsapp",
   "telegram",
   "viber",
@@ -515,25 +528,16 @@ function pushDisplayed(
 }
 
 function rowAxis(item: ContactItem): string {
-  if (isPlatformLink(item.type)) return typeLabel(item.type);
-  if (isAttachmentType(item.type)) return FILE_AXIS[item.type] ?? "FILE";
+  const zone = zoneForItem(item);
+  if (zone === "social" || zone === "lifestyle" || MESSENGER_TYPES.has(item.type)) return typeLabel(item.type);
+  if (zone === "files") return FILE_AXIS[item.type] ?? "FILE";
   return "";
-}
-
-/** `Platform / @nick`, or just the platform when the link has no nick. */
-export function lineCaption(axis: string, value: string): string {
-  const name = axis.trim();
-  const text = value.trim();
-  if (name && text) return `${name} / ${text}`;
-  return name || text;
 }
 
 function splitPresentation(item: ContactItem): { axis: string; value: string } | null {
   const display = itemDisplayValue(item).trim();
-  if (display === "+") return null;
-  const axis = customDisplayName(item).trim() ? "" : rowAxis(item);
-  if (!display && !axis) return null;
-  return { axis, value: display };
+  if (!display || display === "+") return null;
+  return { axis: rowAxis(item), value: display };
 }
 
 const YEARS_OLD = /^\d+\s+years\s+old$/i;
