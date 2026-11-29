@@ -69,16 +69,16 @@ export function carriedCustomZones(
   });
 }
 
+/** Questionnaire, library, and Edit share this. Contacts is third. Customs follow it. */
+export const QUESTIONNAIRE_ORDER = ["position", "company", "contact", "web", "social", "files", "about"] as const;
+
 /** The questionnaire shelves, in that order. An empty one stays in Edit unless it was hidden. */
-export const BASE_EDIT_ZONES: readonly CardZoneId[] = [
-  "position",
-  "company",
-  "web",
-  "social",
-  "files",
-  "about",
-  "contact",
-];
+export const BASE_EDIT_ZONES: readonly CardZoneId[] = QUESTIONNAIRE_ORDER;
+
+/** What a new portfolio used to save before Contacts moved to third. Not a second display order. */
+const MACHINE_SHELF_ORDER = ["position", "company", "web", "social", "files", "about", "contact"] as const;
+
+const QUESTIONNAIRE_IDS = new Set<string>(QUESTIONNAIRE_ORDER);
 
 export const ZONE_HINTS: Partial<Record<CardZoneId, string>> = {
   position: "What you do",
@@ -431,6 +431,30 @@ function editShelfOrder(rubricOrder?: string[]): string[] | undefined {
   return [...stored.slice(0, after + 1), "company", ...stored.slice(after + 1)];
 }
 
+/** The seven follow the old machine list, and nothing else sits between them. */
+function machineShelfOrder(stored: readonly string[]): boolean {
+  const seven = stored.filter((id) => QUESTIONNAIRE_IDS.has(id));
+  const old = MACHINE_SHELF_ORDER.filter((id) => seven.includes(id));
+  if (seven.length !== old.length || seven.some((id, index) => id !== old[index])) return false;
+  let other = false;
+  for (const id of stored) {
+    if (!QUESTIONNAIRE_IDS.has(id)) other = true;
+    else if (other) return false;
+  }
+  return true;
+}
+
+/**
+ * Order a card shows. A portfolio the user rearranged keeps that order.
+ * An old machine list shows the questionnaire order instead. Nothing is written.
+ */
+export function displayRubricOrder(rubricOrder?: readonly string[]): string[] | undefined {
+  const stored = editShelfOrder(rubricOrder ? [...rubricOrder] : undefined);
+  if (!stored || !machineShelfOrder(stored)) return stored;
+  const seven = QUESTIONNAIRE_ORDER.filter((id) => stored.includes(id));
+  return [...seven, ...stored.filter((id) => !QUESTIONNAIRE_IDS.has(id))];
+}
+
 /** Edit list: the questionnaire shelves, plus any other shelf that already has a row. */
 export function groupEditSections(
   items: ContactItem[],
@@ -622,7 +646,7 @@ export function normalizeHiddenZones(value: unknown): string[] | undefined {
 
 /** Stored rubric order first. Rubrics the card has not ordered yet keep the default sequence. */
 export function orderCardZones<T extends { id: string }>(zones: T[], rubricOrder?: string[]): T[] {
-  const stored = normalizeRubricOrder(rubricOrder);
+  const stored = displayRubricOrder(rubricOrder);
   if (!stored) return zones;
   const rank = new Map<string, number>(stored.map((id, index) => [id, index]));
   const fallback = new Map<string, number>(CARD_ZONES.map((zone, index) => [zone.id, stored.length + index]));

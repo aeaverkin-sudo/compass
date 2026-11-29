@@ -11,7 +11,7 @@ import { openContactAttachmentPicker } from "@landing/components/photo-input-uti
 import { decideComposerLine } from "@/app/create/composer-line";
 import { LibraryLine, SectionWriteLine } from "@/shared/components/section-write-line";
 import { Checkbox } from "@/shared/components/ui/checkbox";
-import { isProseValue, carriedCustomZones, groupLibrary, labeledEntryLine, nextExtraZoneId, nextHeaderChoice, suggestedSectionTitle } from "@/shared/services/card-zones";
+import { isProseValue, QUESTIONNAIRE_ORDER, carriedCustomZones, groupLibrary, labeledEntryLine, nextExtraZoneId, nextHeaderChoice, suggestedSectionTitle } from "@/shared/services/card-zones";
 import { createEmptyContactItem, isContactFilled, normalizeContactItem } from "@/shared/services/contact-item";
 import { useAppStore } from "@/shared/store/app-store";
 import { entryLineIsRed } from "@/shared/services/entry-line";
@@ -55,18 +55,25 @@ export type EntryZone = {
   rows: EntryRow[];
 };
 
-const STARTERS: EntryZone[] = [
-  { id: "position", title: "Position", custom: false, rows: [] },
-  { id: "company", title: "Company", custom: false, rows: [] },
-  { id: "web", title: "Web", custom: false, rows: [] },
-  { id: "social", title: "Social", custom: false, rows: [] },
-  { id: "files", title: "Files", custom: false, rows: [] },
-  { id: "about", title: "About", custom: false, rows: [] },
-  { id: "contact", title: "Contacts", custom: false, rows: [] },
-];
+const STARTER_TITLE: Record<(typeof QUESTIONNAIRE_ORDER)[number], string> = {
+  position: "Position",
+  company: "Company",
+  contact: "Contacts",
+  web: "Web",
+  social: "Social",
+  files: "Files",
+  about: "About",
+};
 
-const FIRST = ["position", "company", "contact"] as const;
-const FOLDED = ["web", "social", "files", "about"] as const;
+const STARTERS: EntryZone[] = QUESTIONNAIRE_ORDER.map((id) => ({
+  id,
+  title: STARTER_TITLE[id],
+  custom: false,
+  rows: [],
+}));
+
+const FIRST = QUESTIONNAIRE_ORDER.slice(0, 3);
+const FOLDED = QUESTIONNAIRE_ORDER.slice(3);
 
 const HINTS: Record<string, string> = {
   position: "What you do",
@@ -572,8 +579,7 @@ export const EntryZones = forwardRef<EntryZonesHandle, EntryZonesProps>(function
   const custom = zones.filter((zone) => zone.custom);
   const showMore = emptyFold.length > 0;
   const showRest = !showMore || moreOpen;
-  const libraryGroups =
-    opened || zones.some((zone) => zone.custom)
+  const libraryGroups = opened
       ? groupLibrary(
           libraryItems.filter(isContactFilled),
           { contactItemIds: [] },
@@ -597,10 +603,9 @@ export const EntryZones = forwardRef<EntryZonesHandle, EntryZonesProps>(function
         const hint = zone.custom ? NEW_HINT : HINTS[zone.id];
         const about = zone.id === "about";
         const promotable = zone.id === "position" || zone.id === "company";
-        const libraryRows =
-          opened || zone.custom
-            ? (libraryGroups.find((group) => group.id === zone.id)?.rows ?? [])
-            : [];
+        const libraryRows = opened
+          ? (libraryGroups.find((group) => group.id === zone.id)?.rows ?? [])
+          : [];
         const above = zone.rows.length + libraryRows.length > 0;
         return (
           <section key={zone.id} className="grid grid-cols-[86px_minmax(0,1fr)] items-start gap-x-[14px] border-b border-[var(--rule)] py-[18px]">
