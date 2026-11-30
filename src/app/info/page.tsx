@@ -5,8 +5,6 @@ import { Scan, Share } from "lucide-react";
 import { ScreenHeader } from "@/shared/components/screen-header";
 import { MarkPlus, MARK_PX, RAIL_STROKE_PX } from "@/shared/components/mark-plus";
 
-const RAIL_W = "var(--gutter)";
-
 const TOC = [
   ["qr", "QR & Wallet"],
   ["toolbar", "Toolbar"],
@@ -17,13 +15,6 @@ const TOC = [
   ["account", "Account"],
 ] as const;
 
-const RAIL_LINES = [
-  "Share your portfolio link.",
-  "Scan a card — they land in your Network.",
-  "A selfie or a note leaves with the link you send. That link shows it for 30 days. The next send goes without it.",
-  "Which portfolio, of how many.",
-];
-
 type Section = { id: string; title: string; lines: string[] };
 
 const SECTIONS: Section[] = [
@@ -31,73 +22,81 @@ const SECTIONS: Section[] = [
     id: "qr",
     title: "QR & Wallet",
     lines: [
-      "Show your QR. They scan it with the phone camera — your card opens, no app needed.",
-      "On your card they tap Connect.",
-      "Add to Wallet — keep your card with its QR in Apple Wallet.",
-      "PDF file — your card as a file.",
+      "Create a portfolio. It gets its own QR code.",
+      "Show your QR code. People can scan it with the camera in ADED or their phone camera.",
+      "They can tap Connect to save your card to their Network. If they are signed out, ADED asks them to Sign up or Sign in.",
+      "On iPhone, tap Add to Wallet below your portfolio to keep your QR code in Apple Wallet. This code does not include a note or selfie.",
+      "Open the shared card and tap PDF file at the bottom.",
     ],
   },
   {
     id: "toolbar",
     title: "Toolbar",
     lines: [
-      "Tap and hold the toolbar to move it — next to the QR or next to your photo — and to change its style: Flat or Shadow.",
+      "A note or selfie on a portfolio goes out once, on your next scan or share. It reaches only the person you made it for.",
     ],
   },
   {
     id: "portfolios",
     title: "Portfolios",
     lines: [
-      "Several cards for different roles. Swipe to switch.",
-      "Each has its own name, photo, sections, QR and link.",
-      "On your first portfolio, pull right and hold for a second to add a new contact.",
-      "Double-tap the photo or name to fold or unfold a portfolio. Card view in Account folds them all.",
+      "Swipe left or right to switch portfolios.",
+      "Each portfolio has its own name, photo, QR code, and link.",
+      "Swipe past your last portfolio to start a new one if you have room. You can also tap + under Portfolio in Account.",
+      "On your first portfolio, drag right and hold to open New contact.",
+      "Tap the photo or name twice to switch between the short and full views.",
+      "Hold a row or section to show the drag handles. Drag a handle to change the order, then tap Done.",
     ],
   },
   {
     id: "edit",
     title: "Edit",
     lines: [
-      "Edit portfolio, after the last section, opens the editor.",
-      "Small + in a section — add a row: link, file, text, contact.",
-      "Big + under the portfolio — add a new section with any name.",
-      "Library — everything you add is kept and can be used in other portfolios.",
-      "Save when done. Delete removes a portfolio.",
+      "Open the full portfolio and tap Edit info at the bottom.",
+      "Double-tap a row or section on your full portfolio to start editing there.",
+      "Tap a section's input line to add text or a link. In Files, tap + to add a file.",
+      "Tap + below the last section to add a section.",
+      "Tap a square to show or hide that item on this portfolio. You can reuse items from your library.",
+      "Tap Save when you're done.",
+      "To remove this portfolio, tap Delete, then Yes. Your library stays.",
     ],
   },
   {
     id: "network",
     title: "Network",
     lines: [
-      "Everyone you scanned or who shared a card with you.",
-      "Search by name, role, company. Sort: recent or A–Z.",
-      "Network, then + — Scan or Voice.",
-      "A contact you added: Delete, Edit, and Swap when a swap is available.",
-      "A card you received: Home, and Swap or Back on the right, depending on the state.",
-      "Shared their card with you — Confirm or Skip.",
-      "Notes — the selfie or note they left you.",
-      "Orange dot on Network — something new.",
+      "Network is your address book. It keeps the portfolios you scan or accept and the contacts you add yourself.",
+      "Tap a name to open a portfolio or contact.",
+      "Tap + to add a contact. You can type their details or use Voice or Scan.",
+      "Hold Voice and say their details. Let go when you're done.",
+      "Tap Scan to read a QR code. To photograph a business card or name badge, tap Scan, then Snap.",
+      "Check the details, then tap Save.",
+      "After you save a contact, tap Swap when available. Choose a portfolio and send it from your email or chat app.",
+      "Open an ADED card you scanned and tap Swap to share one of your portfolios back in ADED.",
+      "Tap Confirm to keep a card someone sent back, or Skip to dismiss it.",
+      "Search by name, role, or company. Sort by Recently added or Alphabet.",
+      "An orange dot means there is a new contact or a card to review.",
     ],
   },
   {
     id: "hold",
-    title: "Tap and hold",
+    title: "Tap & hold",
     lines: [
-      "Contact you added: Delete, Edit, and Swap when available.",
-      "Saved portfolio: Delete or Swap when available.",
-      "Incoming request: Skip or Confirm.",
-      "Press and hold the toolbar, then drag it next to the QR or your photo. Use the style menu to choose Flat or Shadow.",
-      "Press and hold your portfolio photo to change it, remove it, or choose Frame or Shadow.",
+      "Hold a name in Network to see its actions, such as Edit, Delete, or Swap.",
+      "Hold the toolbar, then drag it next to your QR code or photo. Use the menu to choose Flat or Shadow.",
+      "Hold your portfolio photo to change it, remove it, or choose Frame or Shadow.",
+      "To delete a library item, hold it in Edit. Tap the red X, then Yes.",
     ],
   },
   {
     id: "account",
     title: "Account",
     lines: [
-      "Color on — colour or black-and-white.",
-      "Card view — your portfolios open folded.",
-      "Cards shared back to you — accept cards in return or not.",
-      "Information — how the app works.",
+      "Use Color on to switch between color and black and white.",
+      "Turn on Card view to open your portfolios in the short view.",
+      "Turn on Cards shared back to you to let people send their cards back. You choose which ones to keep.",
+      "Open Support to email us for help.",
+      "Tap Download data to get a copy of your account data.",
     ],
   },
 ];
@@ -112,32 +111,37 @@ function Line({ text }: { text: string }) {
 }
 
 function ToolbarFigure() {
-  const glyph = "flex h-7 items-center justify-center";
+  const iconSize = MARK_PX * 1.15;
+  const items = [
+    {
+      icon: <Share size={iconSize} strokeWidth={RAIL_STROKE_PX} />,
+      text: "Choose Link to share your portfolio.",
+    },
+    {
+      icon: <Scan size={iconSize} strokeWidth={RAIL_STROKE_PX} />,
+      text: "Scan another ADED card to save it to Network.",
+    },
+    {
+      icon: <MarkPlus size={23} />,
+      text: "Add a note or selfie to your next scan or share.",
+    },
+    {
+      icon: <span className="t-caps text-[15px] font-light leading-none tracking-[0.14em]">1/3</span>,
+      text: "See which portfolio is open. Tap to go to the next one.",
+    },
+  ];
+
   return (
-    <div className="grid items-center gap-x-3" style={{ gridTemplateColumns: `${RAIL_W} minmax(0, 1fr)` }}>
-      <div
-        className="pointer-events-none col-start-1 row-span-4 row-start-1 flex h-full flex-col justify-around bg-sky py-1 text-[var(--ink)]"
-        style={{ width: RAIL_W }}
-      >
-        <span className={glyph}>
-          <Share size={MARK_PX} strokeWidth={RAIL_STROKE_PX} aria-hidden />
-        </span>
-        <span className={glyph}>
-          <Scan size={MARK_PX} strokeWidth={RAIL_STROKE_PX} aria-hidden />
-        </span>
-        <span className={glyph}>
-          <MarkPlus size={23} />
-        </span>
-        <span className={`${glyph} t-caps font-light leading-none`}>1/3</span>
-      </div>
-      {RAIL_LINES.map((text, index) => (
-        <div key={text} style={{ gridColumn: 2, gridRow: index + 1 }}>
-          <ul>
-            <Line text={text} />
-          </ul>
-        </div>
+    <ul>
+      {items.map(({ icon, text }) => (
+        <li key={text} className="grid grid-cols-[var(--gutter)_minmax(0,1fr)] gap-x-3">
+          <span aria-hidden className="flex items-center justify-center bg-sky text-[var(--ink)]">
+            {icon}
+          </span>
+          <span className="py-2 t-body text-[var(--ink)]">{text}</span>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
