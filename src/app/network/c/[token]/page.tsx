@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 /** A saved contact, opened from Network. The public /c/ link is unchanged. A deleted profile opens as the book kept it. */
 export default async function NetworkCardPage({ params }: PageProps) {
   const { token } = await params;
-  const loaded = await loadPublicCard(token);
+  const [loaded, link] = await Promise.all([loadPublicCard(token), ownConnection(token)]);
   if (!loaded) {
     const user = await sessionUser();
     const kept = user ? await loadDeletedCard(user.id, token) : null;
@@ -38,10 +38,11 @@ export default async function NetworkCardPage({ params }: PageProps) {
     );
   }
 
-  const link = await ownConnection(token);
   const pending = link?.state === "pending";
-  const reverse = link ? await reverseShareFor(link.userId, loaded.ownerId) : "none";
-  const boundNotes = link ? await notesForConnection(link.userId, link.id).catch(() => []) : [];
+  const [reverse, boundNotes] = await Promise.all([
+    link && !pending ? reverseShareFor(link.userId, loaded.ownerId) : Promise.resolve("none" as const),
+    link ? notesForConnection(link.userId, link.id).catch(() => []) : Promise.resolve([]),
+  ]);
 
   return (
     <main className="compass-main fixed inset-x-0 top-0 flex h-svh flex-col overflow-hidden bg-white">
