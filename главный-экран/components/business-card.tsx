@@ -533,7 +533,7 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
   const onHeaderPointerUp = (event: ReactPointerEvent) => {
     if (!onFoldToggle || !delayPhoto || bare) return;
     const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest("[data-photo-chrome], [data-no-swipe], button")) return;
+    if (target?.closest("[data-photo-chrome]")) return;
     const next = { at: Date.now(), x: event.clientX, y: event.clientY };
     if (secondTapWithin(headerTap.current, next)) {
       headerTap.current = null;
@@ -688,38 +688,32 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
       }
     >
       {!compact ? (
-        <div className={cn("shrink-0", sidePad && "px-[var(--gutter)]")}>
+        <div
+          className={cn("shrink-0", sidePad && "px-[var(--gutter)]")}
+          onPointerUp={onFoldToggle ? onHeaderPointerUp : undefined}
+        >
           <div
-            className="transition-transform duration-[220ms] ease-out motion-reduce:transition-none"
+            className={cn(
+              "transition-[transform,box-shadow] duration-[220ms] ease-out motion-reduce:transition-none",
+              fold && "bg-white",
+              fold && photoSlotLookClass("shadow"),
+            )}
             style={{ transform: fold ? `translateY(${FOLD_DROP_PX}px)` : "translateY(0px)" }}
           >
-            <div onPointerUp={onFoldToggle ? onHeaderPointerUp : undefined}>
-              <EditorialHeader
-                card={card}
-                positionTitle={positionTitle}
-                reserveSheetMark={ready && !readOnly && sheetIndex != null && sheetTotal != null}
-                sheetMark={readOnly ? undefined : sheetMark}
-                onPhotoChange={onPhotoChange}
-                onDisplayNameChange={onDisplayNameChange}
-                nameLocked={!editing}
-                onCardUpdate={onCardUpdate}
-                plate
-                scale={readOnly ? 1 : headerScale}
-                emptyPhotoShadow={emptyPhotoShadow}
-                pickDelayMs={delayPhoto ? HEADER_TAP_WAIT_MS : undefined}
-              />
-            </div>
-            {fold && onEdit ? (
-              <div style={{ marginTop: -(CARD_HEADER_PAD_PX * headerScale) }}>
-                <OwnerCardBar
-                  cardId={card.id}
-                  onEdit={onEdit}
-                  showWallet={false}
-                  arranging={false}
-                  onDoneArrange={() => {}}
-                />
-              </div>
-            ) : null}
+          <EditorialHeader
+            card={card}
+            positionTitle={positionTitle}
+            reserveSheetMark={ready && !readOnly && sheetIndex != null && sheetTotal != null}
+            sheetMark={readOnly ? undefined : sheetMark}
+            onPhotoChange={onPhotoChange}
+            onDisplayNameChange={onDisplayNameChange}
+            nameLocked={!editing}
+            onCardUpdate={onCardUpdate}
+            plate
+            scale={readOnly ? 1 : headerScale}
+            emptyPhotoShadow={emptyPhotoShadow}
+            pickDelayMs={delayPhoto ? HEADER_TAP_WAIT_MS : undefined}
+          />
           </div>
         </div>
       ) : null}
