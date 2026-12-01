@@ -40,9 +40,9 @@ import {
 } from "../layout";
 
 const HERO_PHOTO_PX = 128;
-const FOLD_MS = 220;
+const FOLD_MS = 420;
 /** Lower the photo and name without changing the box HeroName measures. */
-const FOLD_DROP_PX = CARD_HEADER_PAD_PX + SECTION_PAD_PX;
+const FOLD_DROP_PX = CARD_HEADER_PAD_PX + SECTION_PAD_PX + 32;
 
 /** Apple's registration arrives after the file opens. A few reads, then stop. */
 const WALLET_RECHECK_MS = [2000, 6000, 12000, 20000];
@@ -694,11 +694,14 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
         >
           <div
             className={cn(
-              "transition-[transform,box-shadow] duration-[220ms] ease-out motion-reduce:transition-none",
+              "transition-[transform,box-shadow] ease-in-out motion-reduce:transition-none",
               fold && "bg-white",
               fold && photoSlotLookClass("shadow"),
             )}
-            style={{ transform: fold ? `translateY(${FOLD_DROP_PX}px)` : "translateY(0px)" }}
+            style={{
+              transform: fold ? `translateY(${FOLD_DROP_PX}px)` : "translateY(0px)",
+              transitionDuration: `${FOLD_MS}ms`,
+            }}
           >
           <EditorialHeader
             card={card}
@@ -736,12 +739,13 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
       ) : null}
       <div
         className={cn(
-          "relative flex min-h-0 flex-col transition-opacity duration-[220ms] ease-out motion-reduce:transition-none",
+          "relative flex min-h-0 flex-col transition-opacity ease-in-out motion-reduce:transition-none",
           bare && "hidden",
           fold ? "pointer-events-none opacity-0" : "flex-1 opacity-100",
           fold && !collapsing && "h-0 flex-none overflow-hidden",
           fold && collapsing && "flex-1",
         )}
+        style={{ transitionDuration: `${FOLD_MS}ms` }}
         aria-hidden={fold || undefined}
       >
       <div
