@@ -128,6 +128,7 @@ function CardDeck({
   onActiveIndexChange,
   onUpdateCard,
   cardLiftPx,
+  addFrameTopPx,
   holdCardLift,
   compactOn,
   foldOverride,
@@ -152,6 +153,8 @@ function CardDeck({
   onUpdateCard: (id: string, data: Partial<Card>) => void;
   /** Real cards sit this far below the raised column, so they stay under the QR. */
   cardLiftPx: number;
+  /** Top of the add column inside the white area above the sky bar. */
+  addFrameTopPx: number;
   /** Keep that offset mounted while Edit moves the column, so the card does not jump. */
   holdCardLift: boolean;
   compactOn: boolean;
@@ -187,6 +190,7 @@ function CardDeck({
       onActiveIndexChange={(index) => onActiveIndexChange(fullIndexFor(faceCards, shown, index))}
       onUpdateCard={onUpdateCard}
       cardLiftPx={cardLiftPx}
+      addFrameTopPx={addFrameTopPx}
       holdCardLift={holdCardLift}
       compactOn={compactOn}
       foldOverride={foldOverride}
@@ -779,6 +783,7 @@ export function MainScreen() {
             onUpdateCard={updateCard}
             cardLiftPx={cardLiftPx}
             holdCardLift={showAddSlide}
+            addFrameTopPx={cardTopBrowse - cardLiftPx}
             compactOn={compactOn}
             foldOverride={foldOverride}
             onFoldToggle={onFoldToggle}

@@ -39,6 +39,8 @@ type CardCarouselProps = {
   onUpdateCard: (id: string, data: Partial<Card>) => void;
   /** Real cards are lowered by this while the column is raised for the add slide. */
   cardLiftPx?: number;
+  /** Top of the add column inside the white area above the sky bar. */
+  addFrameTopPx?: number;
   /** The offset stays mounted through Edit so its top can move with the column. */
   holdCardLift?: boolean;
   onEmptyAreaTap: () => void;
@@ -80,6 +82,7 @@ export const CardCarousel = memo(function CardCarousel({
   onActiveIndexChange,
   onUpdateCard,
   cardLiftPx = 0,
+  addFrameTopPx = 0,
   holdCardLift = false,
   onEmptyAreaTap,
   editing = false,
@@ -529,6 +532,7 @@ export const CardCarousel = memo(function CardCarousel({
           onBlocked={onTrialSlot}
           onShow={onActiveIndexChange}
           active={index === activeIndex}
+          frameTopPx={addFrameTopPx}
         />
       );
     }
