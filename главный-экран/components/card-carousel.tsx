@@ -70,6 +70,8 @@ type CardCarouselProps = {
   /** Temporary fold for the visible card. Null follows the setting. */
   foldOverride?: boolean | null;
   onFoldToggle?: () => void;
+  /** Left edge of the add slide, in the carousel. Used to veil the QR while it slides in. */
+  onAddEdge?: (leftPx: number) => void;
 };
 
 export const CardCarousel = memo(function CardCarousel({
@@ -102,6 +104,7 @@ export const CardCarousel = memo(function CardCarousel({
   compactOn = false,
   foldOverride = null,
   onFoldToggle,
+  onAddEdge,
 }: CardCarouselProps) {
   const footnoteFor = (card: Card) => (typeof shareFootnote === "function" ? shareFootnote(card) : shareFootnote);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -227,12 +230,14 @@ export const CardCarousel = memo(function CardCarousel({
     const node = scrollRef.current;
     if (!node) return;
     const left = scrollLeftForIndex(activeIndex);
-    if (Math.abs(node.scrollLeft - left) < 1) return;
-    syncingScroll.current = true;
-    node.scrollLeft = left;
-    requestAnimationFrame(() => {
-      syncingScroll.current = false;
-    });
+    if (Math.abs(node.scrollLeft - left) >= 1) {
+      syncingScroll.current = true;
+      node.scrollLeft = left;
+      requestAnimationFrame(() => {
+        syncingScroll.current = false;
+      });
+    }
+    reportAddEdge();
   }, [activeIndex, multiSlide, scrollLeftForIndex, slideWidthPx]);
 
   const lockedScroll = useRef<number | null>(null);
@@ -432,7 +437,21 @@ export const CardCarousel = memo(function CardCarousel({
     }, 280);
   };
 
+  const reportAddEdge = () => {
+    if (!onAddEdge) return;
+    const node = scrollRef.current;
+    if (!node || slideWidthPx === 0) return;
+    const addIndex = slideIds.indexOf(ADD_SLIDE_ID);
+    if (addIndex < 0) {
+      onAddEdge(node.clientWidth);
+      return;
+    }
+    const step = slideWidthPx + slideGapPx;
+    onAddEdge(Math.max(0, addIndex * step - node.scrollLeft));
+  };
+
   const handleScroll = () => {
+    reportAddEdge();
     const node = scrollRef.current;
     if (!node || syncingScroll.current || !multiSlide || slideWidthPx === 0) return;
     if (!editing) topLeftCards();
