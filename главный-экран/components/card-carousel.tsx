@@ -9,7 +9,7 @@ import {
   continueContactPull,
   resetContactPull,
 } from "@/shared/lib/new-contact-pull";
-import { COMPACT_DECK, portfolioLimitNote, useAppStore } from "@/shared/store/app-store";
+import { COMPACT_DECK, useAppStore } from "@/shared/store/app-store";
 import { uploadAttachment } from "@/shared/services/attachment-upload";
 import type { Card, ContactItem } from "@/shared/types";
 import { cn } from "@/lib/utils";
@@ -22,7 +22,6 @@ import { AddPortfolioSlide } from "./add-portfolio-slide";
 import { BusinessCard } from "./business-card";
 
 const ADD_SLIDE_ID = "__add__";
-const LIMIT_SLIDE_ID = "__limit__";
 
 /** Off: the pull listeners are not attached, and the deck is unchanged. */
 const NEW_CONTACT_PULL = true;
@@ -118,21 +117,19 @@ export const CardCarousel = memo(function CardCarousel({
 
   const isBrowse = mode === "browse";
   const portfolioLimit = useAccountStatus()?.portfolioLimit ?? null;
-  const atLimit = portfolioLimit !== null && cards.length >= portfolioLimit;
   const foldFor = (index: number) => {
     if (!COMPACT_DECK || !isBrowse) return false;
     if (index === activeIndex && foldOverride != null) return foldOverride;
     return compactOn;
   };
-  const multiSlide = cards.length > 1 || canAddCard || (atLimit && cards.length > 0);
+  const multiSlide = cards.length > 1 || canAddCard;
   const activeCard = cards[activeIndex] ?? cards[0];
 
   const slideIds = useMemo(() => {
     const ids = cards.map((card) => card.id);
     if (canAddCard) ids.push(ADD_SLIDE_ID);
-    else if (atLimit && cards.length > 0) ids.push(LIMIT_SLIDE_ID);
     return ids;
-  }, [atLimit, cards, canAddCard]);
+  }, [cards, canAddCard]);
 
   const slideGapPx = CARD_CAROUSEL_GAP_PX;
   const awaitingWidth = containerWidth === 0;
@@ -531,14 +528,8 @@ export const CardCarousel = memo(function CardCarousel({
           locked={needsAccount}
           onBlocked={onTrialSlot}
           onShow={onActiveIndexChange}
+          active={index === activeIndex}
         />
-      );
-    }
-    if (slideId === LIMIT_SLIDE_ID && portfolioLimit !== null) {
-      return (
-        <div className="flex h-full items-center px-[var(--gutter)]">
-          <p className="m-0 t-body text-[var(--ink)]">{portfolioLimitNote(cards.length, portfolioLimit)}</p>
-        </div>
       );
     }
 
@@ -634,7 +625,7 @@ export const CardCarousel = memo(function CardCarousel({
                   : { width: slideWidthPx, minWidth: slideWidthPx, maxWidth: slideWidthPx }
               }
             >
-              {holdCardLift && slideId !== ADD_SLIDE_ID && slideId !== LIMIT_SLIDE_ID ? (
+              {holdCardLift && slideId !== ADD_SLIDE_ID ? (
                 <div
                   className="absolute inset-x-0 bottom-0 transition-[top] duration-[460ms] ease-out motion-reduce:transition-none"
                   style={{ top: cardLiftPx }}

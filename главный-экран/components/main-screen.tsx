@@ -41,7 +41,7 @@ import { flushPendingUpserts } from "@/shared/services/card-sync";
 import { dropPendingItemUpserts, flushPendingItemUpserts } from "@/shared/services/card-items-sync";
 import { BackButton } from "@/shared/components/back-button";
 import { cancelQuestionnaireCommit, releaseQuestionnaireCommit } from "@/app/create/entry-zones";
-import { consumeAddSlideRequest } from "./add-portfolio-slide";
+import { consumeAddSlideRequest, retreatAddForm } from "./add-portfolio-slide";
 import { dropAddSlideOrigin, handAddSlideToAccount } from "./add-slide-origin";
 import { armEditBack, clearEditBack, commitOpenEditLines } from "./card-edit-list";
 import { ScreenHeader } from "@/shared/components/screen-header";
@@ -677,6 +677,7 @@ export function MainScreen() {
                 router.push("/profile");
                 return;
               }
+              if (retreatAddForm()) return;
               onActiveIndexChange(Math.max(cardCount - 1, 0));
             }}
           />

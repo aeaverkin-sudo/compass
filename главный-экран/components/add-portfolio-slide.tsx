@@ -5,12 +5,13 @@ import { flushSync } from "react-dom";
 import { PhotoSlotPicker } from "@landing/components/photo-slot-picker";
 import { EntryName } from "@/app/create/entry-name";
 import { EntryZones, type EntryZonesHandle } from "@/app/create/entry-zones";
+import { MarkPlus } from "@/shared/components/mark-plus";
 import { TapButton } from "@/shared/components/tap-button";
 import { bindKeyboardLift } from "@/shared/hooks/use-keyboard-lift";
 import { uploadAttachment } from "@/shared/services/attachment-upload";
 import { isContactFilled } from "@/shared/services/contact-item";
 import { useAppStore } from "@/shared/store/app-store";
-import { rememberAddSlideFromAccount } from "./add-slide-origin";
+import { addSlideFromAccount, rememberAddSlideFromAccount } from "./add-slide-origin";
 
 type AddPlace = ReturnType<EntryZonesHandle["place"]>;
 
@@ -47,6 +48,25 @@ function clearAddDraft() {
   addDraftMuted = true;
 }
 
+/** A name, a photo, or any line. An empty place written on open does not count. */
+function draftHasContent(draft: AddDraft | null) {
+  if (!draft) return false;
+  if (draft.name.trim() || draft.photo || draft.cardId) return true;
+  if (draft.placed.length > 0 || draft.rowItems.length > 0) return true;
+  const place = draft.place;
+  if (!place) return false;
+  if (place.editText.trim() || place.seedText.trim()) return true;
+  if (place.picked && place.picked.length > 0) return true;
+  return place.zones.some((zone) => zone.rows.some((row) => row.value.trim().length > 0));
+}
+
+/** Back from the form opened on the plus frame. Account's own back is left alone. */
+let closeFormToPlus: (() => boolean) | null = null;
+
+export function retreatAddForm(): boolean {
+  return closeFormToPlus?.() ?? false;
+}
+
 /** Account asks the deck to open on the add slide. The deck consumes this once. */
 export function requestAddSlide(scrollTop: number) {
   addSlideWanted = true;
@@ -81,12 +101,15 @@ export function AddPortfolioSlide({
   locked,
   onBlocked,
   onShow,
+  active = false,
 }: {
   portfolioLimit: number | null;
   locked?: boolean;
   onBlocked?: () => void;
   /** Bring the add slide back into view after a failed save. */
   onShow: (index: number) => void;
+  /** The slide just became the one on screen. */
+  active?: boolean;
 }) {
   const zonesRef = useRef<EntryZonesHandle>(null);
   const creating = useRef(false);
@@ -100,6 +123,8 @@ export function AddPortfolioSlide({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const [formOpen, setFormOpen] = useState(false);
+  const wasActive = useRef(false);
   const draftReady = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef(name);
@@ -114,11 +139,11 @@ export function AddPortfolioSlide({
   useEffect(() => {
     return () => {
       if (addDraftMuted || creating.current) return;
-      const place = zonesRef.current?.place() ?? null;
+      const place = zonesRef.current?.place();
       rememberAddDraft({
         name: nameRef.current,
         photo: photoRef.current,
-        place,
+        ...(place ? { place } : {}),
         cardId: cardId.current,
         placed: [...placed.current],
         rowItems: [...rowItems.current],
@@ -126,11 +151,31 @@ export function AddPortfolioSlide({
     };
   }, []);
   useLayoutEffect(() => {
+    if (!active) {
+      wasActive.current = false;
+      return;
+    }
+    if (wasActive.current) return;
+    wasActive.current = true;
+    setFormOpen(draftHasContent(addDraft) || addSlideFromAccount());
+  }, [active]);
+  useLayoutEffect(() => {
+    if (!formOpen) return;
     addDraftMuted = false;
     draftReady.current = true;
     const place = addDraft?.place;
     if (place) zonesRef.current?.restore(place);
-  }, [formKey]);
+  }, [formKey, formOpen]);
+  useEffect(() => {
+    closeFormToPlus = () => {
+      if (!formOpen || addSlideFromAccount()) return false;
+      setFormOpen(false);
+      return true;
+    };
+    return () => {
+      closeFormToPlus = null;
+    };
+  }, [formOpen]);
 
   const create = async () => {
     if (locked) {
@@ -281,6 +326,21 @@ export function AddPortfolioSlide({
       }
     }
   };
+
+  if (!formOpen) {
+    return (
+      <div className="flex h-full items-center justify-center bg-white">
+        <TapButton
+          data-no-swipe
+          aria-label="Create portfolio"
+          onTap={() => setFormOpen(true)}
+          className="flex size-11 items-center justify-center border-0 bg-transparent p-0 text-[var(--ink)]"
+        >
+          <MarkPlus size={23} />
+        </TapButton>
+      </div>
+    );
+  }
 
   return (
     <div
