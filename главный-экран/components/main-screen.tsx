@@ -133,7 +133,6 @@ function CardDeck({
   compactOn,
   foldOverride,
   onFoldToggle,
-  onAddEdge,
 }: {
   browseIndex: number;
   editing: boolean;
@@ -161,8 +160,6 @@ function CardDeck({
   compactOn: boolean;
   foldOverride: boolean | null;
   onFoldToggle: () => void;
-  /** Left edge of the add slide while it covers the QR. */
-  onAddEdge?: (leftPx: number) => void;
 }) {
   const cards = useAppStore((state) => state.cards);
   const contactItems = useAppStore((state) => state.contactItems);
@@ -198,7 +195,6 @@ function CardDeck({
       compactOn={compactOn}
       foldOverride={foldOverride}
       onFoldToggle={onFoldToggle}
-      onAddEdge={onAddEdge}
       onEmptyAreaTap={ignoreEmptyTap}
     />
   );
@@ -615,12 +611,6 @@ export function MainScreen() {
   }, [browseIndex, editing, onActiveIndexChange, showAddSlide]);
 
   const columnRef = useRef<HTMLDivElement>(null);
-  const addVeilRef = useRef<HTMLDivElement>(null);
-  const placeAddVeil = (leftPx: number) => {
-    const node = addVeilRef.current;
-    if (!node) return;
-    node.style.transform = `translate3d(${leftPx}px,0,0)`;
-  };
   const [columnH, setColumnH] = useState(0);
   const layout = useMainLayout(columnH > 0 ? columnH : null);
 
@@ -703,18 +693,6 @@ export function MainScreen() {
             <QrZone url={cardUrl} visible={cardReady && !editing} topOffsetPx={layout.qrTop} scale={layout.headerScale} />
         ) : null}
       </div>
-      {layout && showAddSlide ? (
-        <div
-          ref={addVeilRef}
-          className="pointer-events-none absolute inset-x-0 z-[21]"
-          style={{
-            top: layoutTop(layout.qrTop),
-            height: Math.round(BROWSE_QR_SIZE * layout.headerScale),
-            background: "linear-gradient(to right, transparent, #fff 20px)",
-            transform: "translate3d(100%,0,0)",
-          }}
-        />
-      ) : null}
       {layout && cardReady && railCard ? (
         <SideRail
           qrTop={layout.qrTop}
@@ -806,7 +784,6 @@ export function MainScreen() {
             cardLiftPx={cardLiftPx}
             holdCardLift={showAddSlide}
             addFrameTopPx={cardTopBrowse - cardLiftPx}
-            onAddEdge={showAddSlide ? placeAddVeil : undefined}
             compactOn={compactOn}
             foldOverride={foldOverride}
             onFoldToggle={onFoldToggle}
