@@ -69,10 +69,10 @@ function PortfolioRenameBody({
             <Dialog.Description className="sr-only">Keep old links and QR codes working?</Dialog.Description>
           )}
           <div className="mt-3 flex justify-center gap-6">
-            <button type="button" className="t-body text-[var(--ink)]" onClick={onYes}>
+            <button type="button" className="t-body text-[var(--ink)] outline-none" onClick={onYes}>
               Yes
             </button>
-            <button type="button" className="t-body text-[var(--grey)]" onClick={onNo}>
+            <button type="button" className="t-body text-[var(--grey)] outline-none" onClick={onNo}>
               No
             </button>
           </div>
