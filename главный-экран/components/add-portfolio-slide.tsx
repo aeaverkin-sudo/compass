@@ -102,6 +102,7 @@ export function AddPortfolioSlide({
   onBlocked,
   onShow,
   active = false,
+  frameTopPx = 0,
 }: {
   portfolioLimit: number | null;
   locked?: boolean;
@@ -110,6 +111,8 @@ export function AddPortfolioSlide({
   onShow: (index: number) => void;
   /** The slide just became the one on screen. */
   active?: boolean;
+  /** The add column starts this far below the top of the white area. */
+  frameTopPx?: number;
 }) {
   const zonesRef = useRef<EntryZonesHandle>(null);
   const creating = useRef(false);
@@ -329,11 +332,9 @@ export function AddPortfolioSlide({
 
   if (!formOpen) {
     return (
-      <div
-        className="flex w-full shrink-0 items-center justify-center bg-white"
-        style={{ height: 799, marginTop: "calc(100% - 799px)" }}
-      >
+      <div className="flex h-full items-center justify-center bg-white">
         <TapButton
+          style={{ transform: `translateY(${-frameTopPx / 2}px)` }}
           data-no-swipe
           aria-label="Create portfolio"
           onTap={() => setFormOpen(true)}
