@@ -42,7 +42,7 @@ import {
 const HERO_PHOTO_PX = 128;
 const FOLD_MS = 420;
 /** Lower the photo and name without changing the box HeroName measures. */
-const FOLD_DROP_PX = CARD_HEADER_PAD_PX + SECTION_PAD_PX + 32;
+export const FOLD_DROP_PX = CARD_HEADER_PAD_PX + SECTION_PAD_PX + 32;
 
 /** Apple's registration arrives after the file opens. A few reads, then stop. */
 const WALLET_RECHECK_MS = [2000, 6000, 12000, 20000];
@@ -689,6 +689,7 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
     >
       {!compact ? (
         <div
+          data-fold-anchor
           className={cn("shrink-0", sidePad && "px-[var(--gutter)]")}
           onPointerUp={onFoldToggle ? onHeaderPointerUp : undefined}
         >

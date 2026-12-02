@@ -19,7 +19,7 @@ import {
   type MainScreenMode,
 } from "../layout";
 import { AddPortfolioSlide } from "./add-portfolio-slide";
-import { BusinessCard } from "./business-card";
+import { BusinessCard, FOLD_DROP_PX } from "./business-card";
 
 const ADD_SLIDE_ID = "__add__";
 
@@ -118,6 +118,7 @@ export const CardCarousel = memo(function CardCarousel({
   const pullCardsRef = useRef(cards.length);
   pullCardsRef.current = cards.length;
   const [pullLabel, setPullLabel] = useState(false);
+  const pullLabelRef = useRef<HTMLParagraphElement>(null);
   const router = useRouter();
   const [containerWidth, setContainerWidth] = useState(0);
 
@@ -449,6 +450,16 @@ export const CardCarousel = memo(function CardCarousel({
     };
   }, [editing, isBrowse, router, slideWidthPx, activeIndex]);
 
+  /** The label's middle sits on the middle of the folded first card, folded or not. */
+  useLayoutEffect(() => {
+    const label = pullLabelRef.current;
+    const box = label?.parentElement;
+    const anchor = scrollRef.current?.querySelector<HTMLElement>(".compass-carousel-slide [data-fold-anchor]");
+    if (!label || !box || !anchor) return;
+    const plate = anchor.getBoundingClientRect();
+    label.style.top = `${plate.top + plate.height / 2 + FOLD_DROP_PX - box.getBoundingClientRect().top}px`;
+  }, [pullLabel]);
+
   const markScrolled = () => {
     scrolledRecently.current = true;
     if (scrollResetTimer.current) clearTimeout(scrollResetTimer.current);
@@ -621,13 +632,14 @@ export const CardCarousel = memo(function CardCarousel({
     <div className="relative h-full overflow-hidden">
       {pullLabel ? (
         <p
+          ref={pullLabelRef}
           className="pointer-events-none absolute top-1/2 z-[-1] whitespace-nowrap t-caps text-[var(--grey)]"
           style={{
             left: "calc(var(--gutter) / 2)",
             transform: "translate(-50%, -50%) rotate(-90deg)",
           }}
         >
-          Hold for new contact
+          Hold to add contact
         </p>
       ) : null}
       <div
