@@ -676,6 +676,7 @@ export function MainScreen() {
         >
           <BackButton
             fallbackHref="/main"
+            startHidden
             onBack={() => {
               if (handAddSlideToAccount()) {
                 router.push("/profile");

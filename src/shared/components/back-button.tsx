@@ -14,6 +14,8 @@ type BackButtonProps = {
   onBack?: () => void;
   /** Ink by default. A dark screen passes its own text color. */
   className?: string;
+  /** Mounted in the middle of a swipe: stay hidden until the motion stops, then show once. */
+  startHidden?: boolean;
 };
 
 const SHOW_MS = 150;
@@ -27,12 +29,13 @@ const MOVE_PX = 8;
  * content so it stays clear of the arrow.
  * A scroll, or a touch that moves, fades the arrow. It returns when the motion stops.
  */
-export function BackButton({ fallbackHref, onBack, className }: BackButtonProps) {
+export function BackButton({ fallbackHref, onBack, className, startHidden = false }: BackButtonProps) {
   const router = useRouter();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const idleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const hiddenRef = useRef(false);
-  const [hidden, setHidden] = useState(false);
+  const hiddenRef = useRef(startHidden);
+  const waitFirstStop = useRef(startHidden);
+  const [hidden, setHidden] = useState(startHidden);
   const [reduce, setReduce] = useState(false);
 
   const go = () => {
@@ -98,6 +101,10 @@ export function BackButton({ fallbackHref, onBack, className }: BackButtonProps)
     document.addEventListener("pointermove", onPointerMove, { capture: true, passive: true });
     document.addEventListener("pointerup", onPointerUp, { capture: true, passive: true });
     document.addEventListener("pointercancel", onPointerUp, { capture: true, passive: true });
+    if (waitFirstStop.current) {
+      waitFirstStop.current = false;
+      moving();
+    }
     return () => {
       clearIdle();
       document.removeEventListener("scroll", onScroll, { capture: true });
