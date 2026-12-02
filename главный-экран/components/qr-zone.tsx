@@ -43,6 +43,7 @@ export const QrZone = memo(function QrZone({ url, visible, topOffsetPx, scale = 
 
   return (
     <div
+      data-qr-zone
       className="pointer-events-none absolute inset-x-0 flex justify-center"
       style={{ top: layoutTop(topOffsetPx), height: size }}
       aria-hidden={!visible}

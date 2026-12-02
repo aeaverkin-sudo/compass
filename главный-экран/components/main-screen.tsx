@@ -133,6 +133,7 @@ function CardDeck({
   compactOn,
   foldOverride,
   onFoldToggle,
+  onAddProgress,
 }: {
   browseIndex: number;
   editing: boolean;
@@ -160,6 +161,7 @@ function CardDeck({
   compactOn: boolean;
   foldOverride: boolean | null;
   onFoldToggle: () => void;
+  onAddProgress: (progress: number) => void;
 }) {
   const cards = useAppStore((state) => state.cards);
   const contactItems = useAppStore((state) => state.contactItems);
@@ -195,6 +197,7 @@ function CardDeck({
       compactOn={compactOn}
       foldOverride={foldOverride}
       onFoldToggle={onFoldToggle}
+      onAddProgress={onAddProgress}
       onEmptyAreaTap={ignoreEmptyTap}
     />
   );
@@ -276,6 +279,14 @@ export function MainScreen() {
   );
 
   const deckFrameRef = useRef<HTMLDivElement>(null);
+  const addFadeRef = useRef<HTMLDivElement>(null);
+  const onAddProgress = useCallback((progress: number) => {
+    const node = addFadeRef.current;
+    if (!node) return;
+    if (progress > 0) node.style.setProperty("--add-progress", String(progress));
+    else node.style.removeProperty("--add-progress");
+    node.toggleAttribute("data-add-near", progress > 0.3);
+  }, []);
   const addSlideWasShown = useRef(false);
   const portfolioLimit = account?.portfolioLimit ?? null;
   const showAddSlide = useAppStore((state) => canAddMoreCards(state.cards, portfolioLimit));
@@ -689,22 +700,24 @@ export function MainScreen() {
         </div>
       ) : null}
       <div ref={columnRef} className="relative min-h-0 flex-1">
-      <div className="pointer-events-none absolute inset-0 z-0 bg-background">
-        {layout ? (
-            <QrZone url={cardUrl} visible={cardReady && !editing} topOffsetPx={layout.qrTop} scale={layout.headerScale} />
+      <div ref={addFadeRef} className="contents" data-add-fade>
+        <div className="pointer-events-none absolute inset-0 z-0 bg-background">
+          {layout ? (
+              <QrZone url={cardUrl} visible={cardReady && !editing} topOffsetPx={layout.qrTop} scale={layout.headerScale} />
+          ) : null}
+        </div>
+        {layout && cardReady && railCard ? (
+          <SideRail
+            qrTop={layout.qrTop}
+            counterRightCss={counterRightCss}
+            card={railCard}
+            index={sheetIndex}
+            total={sheetTotal}
+            editing={editing}
+            onCount={onSheetCount}
+          />
         ) : null}
       </div>
-      {layout && cardReady && railCard ? (
-        <SideRail
-          qrTop={layout.qrTop}
-          counterRightCss={counterRightCss}
-          card={railCard}
-          index={sheetIndex}
-          total={sheetTotal}
-          editing={editing}
-          onCount={onSheetCount}
-        />
-      ) : null}
 
       {passAddHint ? <SkyHint text={PASS_ADD_HINT} onDone={markPassAddHintSeen} /> : null}
 
@@ -788,6 +801,7 @@ export function MainScreen() {
             compactOn={compactOn}
             foldOverride={foldOverride}
             onFoldToggle={onFoldToggle}
+            onAddProgress={onAddProgress}
           />
         </div>
       ) : null}

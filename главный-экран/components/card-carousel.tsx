@@ -70,6 +70,8 @@ type CardCarouselProps = {
   /** Temporary fold for the visible card. Null follows the setting. */
   foldOverride?: boolean | null;
   onFoldToggle?: () => void;
+  /** How far the add slide has come in, 0…1. 0 when there is no add slide or the deck is gone. */
+  onAddProgress?: (progress: number) => void;
 };
 
 export const CardCarousel = memo(function CardCarousel({
@@ -102,6 +104,7 @@ export const CardCarousel = memo(function CardCarousel({
   compactOn = false,
   foldOverride = null,
   onFoldToggle,
+  onAddProgress,
 }: CardCarouselProps) {
   const footnoteFor = (card: Card) => (typeof shareFootnote === "function" ? shareFootnote(card) : shareFootnote);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -175,6 +178,23 @@ export const CardCarousel = memo(function CardCarousel({
     [slideGapPx, slideWidthPx],
   );
 
+  const addProgressRef = useRef(onAddProgress);
+  addProgressRef.current = onAddProgress;
+  const reportAddProgress = useCallback(() => {
+    const report = addProgressRef.current;
+    if (!report) return;
+    const addIndex = slideIds.indexOf(ADD_SLIDE_ID);
+    const node = scrollRef.current;
+    if (addIndex < 0 || !node || slideWidthPx === 0) {
+      report(0);
+      return;
+    }
+    const step = slideWidthPx + slideGapPx;
+    report(Math.min(1, Math.max(0, (node.scrollLeft - (addIndex - 1) * step) / step)));
+  }, [slideGapPx, slideIds, slideWidthPx]);
+
+  useEffect(() => () => addProgressRef.current?.(0), []);
+
   const sheetTotalCount =
     portfolioLimit !== null && portfolioLimit >= cards.length ? portfolioLimit : cards.length;
 
@@ -230,10 +250,15 @@ export const CardCarousel = memo(function CardCarousel({
     if (Math.abs(node.scrollLeft - left) < 1) return;
     syncingScroll.current = true;
     node.scrollLeft = left;
+    reportAddProgress();
     requestAnimationFrame(() => {
       syncingScroll.current = false;
     });
-  }, [activeIndex, multiSlide, scrollLeftForIndex, slideWidthPx]);
+  }, [activeIndex, multiSlide, reportAddProgress, scrollLeftForIndex, slideWidthPx]);
+
+  useLayoutEffect(() => {
+    reportAddProgress();
+  }, [reportAddProgress]);
 
   const lockedScroll = useRef<number | null>(null);
 
@@ -433,6 +458,7 @@ export const CardCarousel = memo(function CardCarousel({
   };
 
   const handleScroll = () => {
+    reportAddProgress();
     const node = scrollRef.current;
     if (!node || syncingScroll.current || !multiSlide || slideWidthPx === 0) return;
     if (!editing) topLeftCards();

@@ -430,6 +430,17 @@ body {
   }
 }
 
+/* The add slide coming in fades the QR and the rail with the finger. Gone by ~0.42 of the way. */
+[data-add-fade] [data-qr-zone],
+[data-add-fade] [data-side-rail] {
+  opacity: calc(1 - var(--add-progress, 0) * 2.4);
+}
+
+[data-add-fade][data-add-near] [data-side-rail],
+[data-add-fade][data-add-near] [data-side-rail] * {
+  pointer-events: none !important;
+}
+
 @keyframes compass-toggle-pulse {
   0% {
     transform: scale(0.9);
