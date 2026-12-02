@@ -332,7 +332,7 @@ export function AddPortfolioSlide({
 
   if (!formOpen) {
     return (
-      <div className="flex h-full items-center justify-center bg-white">
+      <div className="flex h-full items-center justify-center">
         <TapButton
           style={{ transform: `translateY(${-frameTopPx / 2}px)` }}
           data-no-swipe
