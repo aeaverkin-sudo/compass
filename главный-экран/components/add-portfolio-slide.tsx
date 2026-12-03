@@ -9,6 +9,7 @@ import { MarkPlus } from "@/shared/components/mark-plus";
 import { TapButton } from "@/shared/components/tap-button";
 import { bindKeyboardLift } from "@/shared/hooks/use-keyboard-lift";
 import { uploadAttachment } from "@/shared/services/attachment-upload";
+import { warmImage } from "@/shared/services/card-photo";
 import { isContactFilled } from "@/shared/services/contact-item";
 import { useAppStore } from "@/shared/store/app-store";
 import { addSlideFromAccount, rememberAddSlideFromAccount } from "./add-slide-origin";
@@ -245,7 +246,13 @@ export function AddPortfolioSlide({
         const ready = await uploadAttachment({ file: photo.file, kind: "card-photo", cardId: id! });
         const current = useAppStore.getState().cards.find((card) => card.id === id);
         if (current?.photo === photo.dataUrl) {
-          useAppStore.getState().updateCard(id!, { photo: undefined, photoAttachmentId: ready.attachmentId });
+          const cardId = id!;
+          useAppStore.getState().updateCard(cardId, { photoAttachmentId: ready.attachmentId });
+          void warmImage(`/f/${ready.attachmentId}`).then(() => {
+            const latest = useAppStore.getState().cards.find((card) => card.id === cardId);
+            if (latest?.photo !== photo.dataUrl || latest.photoAttachmentId !== ready.attachmentId) return;
+            useAppStore.getState().updateCard(cardId, { photo: undefined });
+          });
         }
       }
 

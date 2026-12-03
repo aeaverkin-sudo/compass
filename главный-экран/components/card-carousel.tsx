@@ -11,6 +11,7 @@ import {
 } from "@/shared/lib/new-contact-pull";
 import { COMPACT_DECK, useAppStore } from "@/shared/store/app-store";
 import { uploadAttachment } from "@/shared/services/attachment-upload";
+import { warmImage } from "@/shared/services/card-photo";
 import type { Card, ContactItem } from "@/shared/types";
 import { cn } from "@/lib/utils";
 import {
@@ -207,10 +208,14 @@ export const CardCarousel = memo(function CardCarousel({
       }
       onUpdateCard(cardId, { photo });
       void uploadAttachment({ file, kind: "card-photo", cardId })
-        .then((ready) => {
+        .then(async (ready) => {
           const current = useAppStore.getState().cards.find((card) => card.id === cardId);
           if (current?.photo !== photo) return;
-          onUpdateCard(cardId, { photo: undefined, photoAttachmentId: ready.attachmentId });
+          onUpdateCard(cardId, { photoAttachmentId: ready.attachmentId });
+          await warmImage(`/f/${ready.attachmentId}`);
+          const latest = useAppStore.getState().cards.find((card) => card.id === cardId);
+          if (latest?.photo !== photo || latest.photoAttachmentId !== ready.attachmentId) return;
+          onUpdateCard(cardId, { photo: undefined });
         })
         .catch((error: unknown) => {
           console.error("[card-photo]", error);

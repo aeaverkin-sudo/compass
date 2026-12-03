@@ -15,6 +15,23 @@ export function cardPhotoSrc(card: Pick<Card, "photo" | "photoAttachmentId">): s
   return card.photo || null;
 }
 
+const WARM_MAX_MS = 10_000;
+
+/** Resolves once the browser holds the file, failed to get it, or gave up. Never rejects. */
+export function warmImage(src: string): Promise<void> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    const timer = window.setTimeout(resolve, WARM_MAX_MS);
+    const done = () => {
+      window.clearTimeout(timer);
+      resolve();
+    };
+    image.onload = done;
+    image.onerror = done;
+    image.src = src;
+  });
+}
+
 /** Library thumbnail for a photo item. Other files stay as a name. */
 export function itemPhotoSrc(item: Pick<ContactItem, "type" | "url" | "attachmentId">): string | null {
   if (item.type !== "photo") return null;
