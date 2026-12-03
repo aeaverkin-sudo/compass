@@ -2,7 +2,7 @@
 
 import { Ellipsis, X } from "lucide-react";
 import { MarkPlus } from "@/shared/components/mark-plus";
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { cn } from "@/lib/utils";
 import { hasLightEdges, photoSlotLookClass, type PhotoLook, type StoredPhotoLook } from "@/shared/lib/photo-look";
 import {
@@ -194,6 +194,16 @@ export function PhotoSlotPicker({
   }, [editing]);
 
   const showPlaceholder = !photo;
+  const photoRef = useRef<HTMLImageElement>(null);
+  const [photoShown, setPhotoShown] = useState(false);
+  useLayoutEffect(() => {
+    if (showPlaceholder) {
+      setPhotoShown(false);
+      return;
+    }
+    const image = photoRef.current;
+    if (image?.complete && image.naturalWidth > 0) setPhotoShown(true);
+  }, [showPlaceholder]);
 
   const slotStyle = {
     width: sizePx,
@@ -239,8 +249,20 @@ export function PhotoSlotPicker({
               if (!event.defaultPrevented && onPick) onPick();
             }}
           >
+            {photoShown ? null : <span aria-hidden className="absolute inset-0 bg-[#f3f3f3]" />}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photo} alt="" className="size-full object-cover" draggable={false} />
+            <img
+              ref={photoRef}
+              src={photo}
+              alt=""
+              className={cn(
+                "relative size-full object-cover transition-opacity duration-[180ms] ease-out motion-reduce:transition-none",
+                !photoShown && "opacity-0",
+              )}
+              draggable={false}
+              onLoad={() => setPhotoShown(true)}
+              onError={() => setPhotoShown(true)}
+            />
           </div>
         )}
       </div>
