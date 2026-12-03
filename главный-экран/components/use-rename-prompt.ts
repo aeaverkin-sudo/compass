@@ -27,20 +27,18 @@ export function useRenamePrompt() {
     if (!cardId) return;
     if (editing && snapRef.current?.cardId === cardId) return;
     sawWallet.current = false;
-    const { cards, contactItems } = useAppStore.getState();
-    const card = cards.find((entry) => entry.id === cardId);
+    const card = useAppStore.getState().cards.find((entry) => entry.id === cardId);
     snapRef.current = {
       cardId,
       name: card?.displayName ?? "",
-      pass: card ? walletPassFace(card, contactItems) : "",
+      pass: card ? walletPassFace(card) : "",
     };
   }, []);
 
   const revealPlaque = useCallback((snap: NameSnap | null, warned: boolean) => {
     if (warned || !snap) return;
-    const { cards, contactItems } = useAppStore.getState();
-    const card = cards.find((entry) => entry.id === snap.cardId);
-    if (!card || walletPassFace(card, contactItems) === snap.pass) return;
+    const card = useAppStore.getState().cards.find((entry) => entry.id === snap.cardId);
+    if (!card || walletPassFace(card) === snap.pass) return;
     void cardInWallet(card.id).then((added) => {
       if (added === true) setPlaque(true);
     });

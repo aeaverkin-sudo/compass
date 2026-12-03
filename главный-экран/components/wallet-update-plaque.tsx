@@ -1,23 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { composeCard, orderCardZones } from "@/shared/services/card-zones";
-import type { Card, ContactItem } from "@/shared/types";
+import type { Card } from "@/shared/types";
 
 const APPEAR_MS = 300;
 const HOLD_MS = 3700;
 const LEAVE_MS = 1500;
 
-/** Photo, name, and the first two sections, in the order the Wallet pass shows them. */
-export function walletPassFace(card: Card, items: ContactItem[]): string {
-  const linked = card.contactItemIds
-    .map((id) => items.find((item) => item.id === id))
-    .filter((item): item is ContactItem => Boolean(item));
-  const sections = orderCardZones(composeCard(linked, undefined, card).zones, card.rubricOrder).slice(0, 2);
-  const rows = sections
-    .map((section) => `${section.id}\t${section.title}\t${section.rows[0]?.value ?? ""}`)
-    .join("\n");
-  return `${card.photoAttachmentId ?? ""}\n${card.photo ?? ""}\n${card.displayName}\n${rows}`;
+/** Only the name and the photo ask for a new pass. A stale body in Wallet is left as it is. */
+export function walletPassFace(card: Card): string {
+  return `${card.photoAttachmentId || card.photo || ""}\n${card.displayName.trim()}`;
 }
 
 /** The pass changed. It fades in, holds, then fades out. Close starts that fade early. */
