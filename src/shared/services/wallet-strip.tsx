@@ -77,7 +77,7 @@ function nameSize(lines: string[], width: number): number {
 }
 
 /**
- * The strip of the personal pass: sky, the photo, the name in two lines,
+ * The strip of the personal pass: sky, the photo, the name in two lines on the photo's bottom edge as on the card,
  * and the grid aded turned upright at the right edge. The number and the handle sit in Wallet's header.
  */
 export async function walletStrip(card: { name: string; photoPng: Buffer | null }): Promise<PassImage> {
@@ -114,7 +114,7 @@ export async function walletStrip(card: { name: string; photoPng: Buffer | null 
           height: PHOTO * S,
           display: "flex",
           flexDirection: "column",
-          justifyContent: "center",
+          justifyContent: "flex-end",
         }}
       >
         {lines.map((line, index) => (
