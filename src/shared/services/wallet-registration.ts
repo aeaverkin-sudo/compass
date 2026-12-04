@@ -4,10 +4,11 @@ import {
   passAuthenticationToken,
   passTokenMatches,
   serialFromWalletPath,
+  walletDeviceMark,
   walletSerialFor,
 } from "@/shared/services/wallet-serial";
 
-export { ownerIdFromSerial, passAuthenticationToken, passTokenMatches, serialFromWalletPath, walletSerialFor };
+export { ownerIdFromSerial, passAuthenticationToken, passTokenMatches, serialFromWalletPath, walletDeviceMark, walletSerialFor };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_DEVICES = 16;
@@ -34,30 +35,31 @@ function readDevices(value: unknown): WalletDevice[] {
   );
 }
 
+/** A failed read throws. Only a missing account is `null`. */
 async function accountUser(ownerId: string) {
   const admin = createAdminSupabaseClient();
   const loaded = await admin.auth.admin.getUserById(ownerId);
-  return { admin, user: loaded.data.user };
+  if (loaded.error && !/not found/i.test(loaded.error.message)) throw new Error(loaded.error.message);
+  return { admin, user: loaded.data?.user ?? null };
 }
 
 function missingTable(message: string): boolean {
   return /wallet_pass_devices|does not exist|schema cache/i.test(message);
 }
 
+/** The table row is what the status reads, so a failed write fails the registration. */
 async function rememberDevice(ownerId: string, serial: string, device: string, pushToken: string) {
   const admin = createAdminSupabaseClient();
   const saved = await admin.from("wallet_pass_devices").upsert(
     { device, serial, push_token: pushToken, owner_id: ownerId, updated_at: new Date().toISOString() },
     { onConflict: "device,serial" },
   );
-  if (saved.error && !missingTable(saved.error.message)) console.error("[wallet] device row", saved.error.message);
+  if (saved.error) throw new Error(`device row: ${saved.error.message}`);
 }
 
-export type DeviceRowResult = "deleted" | "already absent" | "db error" | "no table";
+export type DeviceRowResult = "deleted" | "already absent";
 
-/** Postgres undefined table, and PostgREST's table missing from its schema cache. A denied grant is not one of them. */
-const NO_TABLE_CODES = new Set(["42P01", "PGRST205"]);
-
+/** A failed delete throws: the row may still be there. */
 async function forgetDevice(serial: string, device: string): Promise<DeviceRowResult> {
   const admin = createAdminSupabaseClient();
   const removed = await admin
@@ -65,11 +67,7 @@ async function forgetDevice(serial: string, device: string): Promise<DeviceRowRe
     .delete({ count: "exact" })
     .eq("device", device)
     .eq("serial", serial);
-  if (removed.error) {
-    if (NO_TABLE_CODES.has(removed.error.code ?? "")) return "no table";
-    console.error("[wallet] device row", removed.error.message);
-    return "db error";
-  }
+  if (removed.error) throw new Error(`device row: ${removed.error.message}`);
   return (removed.count ?? 0) > 0 ? "deleted" : "already absent";
 }
 
@@ -78,11 +76,9 @@ export async function registerPassDevice(serial: string, device: string, pushTok
   const ownerId = ownerIdFromSerial(serial);
   if (!ownerId) return null;
   await rememberDevice(ownerId, serial, device, pushToken);
-  const admin = createAdminSupabaseClient();
   let created = true;
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const loaded = await admin.auth.admin.getUserById(ownerId);
-    const user = loaded.data.user;
+    const { admin, user } = await accountUser(ownerId);
     if (!user) return null;
     const devices = readDevices(user.app_metadata?.wallet_devices);
     created = !devices.some((row) => row.serial === serial && row.device === device);
@@ -94,48 +90,49 @@ export async function registerPassDevice(serial: string, device: string, pushTok
       app_metadata: { ...user.app_metadata, wallet_devices: next },
     });
     if (saved.error) throw new Error(saved.error.message);
-    const check = await admin.auth.admin.getUserById(ownerId);
-    const stored = readDevices(check.data.user?.app_metadata?.wallet_devices);
+    const check = await accountUser(ownerId);
+    const stored = readDevices(check.user?.app_metadata?.wallet_devices);
     if (stored.some((row) => row.serial === serial && row.device === device)) return created ? "created" : "exists";
   }
   throw new Error("Could not store the Wallet registration");
 }
 
-/** Apple Wallet removed the pass from this device. `row` is what happened to the table row. */
+/**
+ * Apple Wallet removed the pass from this device. Resolves once the row is gone, whether it was there or not.
+ * `account` is false when the account no longer exists; the registration is gone either way.
+ */
 export async function unregisterPassDevice(
   serial: string,
   device: string,
-): Promise<{ removed: boolean; row: DeviceRowResult | "not tried" }> {
+): Promise<{ row: DeviceRowResult; account: boolean } | null> {
   const ownerId = ownerIdFromSerial(serial);
-  if (!ownerId) return { removed: false, row: "not tried" };
+  if (!ownerId) return null;
   const row = await forgetDevice(serial, device);
   const { admin, user } = await accountUser(ownerId);
-  if (!user) return { removed: false, row };
+  if (!user) return { row, account: false };
   const devices = readDevices(user.app_metadata?.wallet_devices);
   const next = devices.filter((entry) => !(entry.serial === serial && entry.device === device));
-  if (next.length === devices.length) return { removed: true, row };
+  if (next.length === devices.length) return { row, account: true };
   const saved = await admin.auth.admin.updateUserById(ownerId, {
     app_metadata: { ...user.app_metadata, wallet_devices: next },
   });
   if (saved.error) throw new Error(saved.error.message);
-  return { removed: true, row };
+  return { row, account: true };
 }
 
-/** True when Wallet has registered a device for this card's pass. */
+/** True when Wallet has registered a device for this card's pass. A failed read throws instead of saying no. */
 export async function cardPassRegistered(ownerId: string, cardId: string): Promise<boolean> {
   if (!UUID.test(cardId)) return false;
   const { admin, user } = await accountUser(ownerId);
-  if (!user) return false;
+  if (!user) throw new Error("account not found");
   const owned = await admin.from("cards").select("id").eq("id", cardId).eq("owner_id", ownerId).maybeSingle();
-  if (owned.error || !owned.data) return false;
+  if (owned.error) throw new Error(owned.error.message);
+  if (!owned.data) return false;
   const slot = readSlots(user.app_metadata?.wallet_cards).find((entry) => entry.cardId === cardId);
   if (!slot) return false;
   const serial = walletSerialFor(ownerId, slot.slot);
   const listed = await admin.from("wallet_pass_devices").select("serial").eq("serial", serial).limit(1);
-  if (listed.error) {
-    if (missingTable(listed.error.message)) return false;
-    throw new Error(listed.error.message);
-  }
+  if (listed.error) throw new Error(listed.error.message);
   return (listed.data ?? []).length > 0;
 }
 

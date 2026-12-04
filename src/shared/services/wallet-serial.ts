@@ -39,6 +39,13 @@ export function passAuthenticationToken(serial: string): string {
   return createHmac("sha256", secret).update(`aded-wallet-device.${serial}`).digest("base64url");
 }
 
+/** Eight characters to tell devices apart in the log. The device id itself is never logged. */
+export function walletDeviceMark(device: string): string {
+  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!secret) return "none";
+  return createHmac("sha256", secret).update(`aded-wallet-device-mark.${device}`).digest("base64url").slice(0, 8);
+}
+
 export function passTokenMatches(serial: string, given: string): boolean {
   if (!ownerIdFromSerial(serial) || !given) return false;
   try {

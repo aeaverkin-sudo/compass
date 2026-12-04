@@ -24,6 +24,6 @@ export async function GET(request: Request) {
     return json({ configured, added: await cardPassRegistered(owner.id, cardId) });
   } catch (error) {
     console.error("[wallet] status", error instanceof Error ? error.message : error);
-    return json({ configured, added: false }, 500);
+    return json({ configured }, 500);
   }
 }

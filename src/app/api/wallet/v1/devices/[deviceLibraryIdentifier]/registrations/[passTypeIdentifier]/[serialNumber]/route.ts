@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
-import { passTokenMatches, registerPassDevice, serialFromWalletPath, unregisterPassDevice } from "@/shared/services/wallet-registration";
+import {
+  passTokenMatches,
+  registerPassDevice,
+  serialFromWalletPath,
+  unregisterPassDevice,
+  walletDeviceMark,
+} from "@/shared/services/wallet-registration";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,47 +45,56 @@ async function checkPass(request: Request, context: RouteProps): Promise<PassChe
   return { device, serial };
 }
 
-async function knownPass(request: Request, context: RouteProps) {
-  const pass = await checkPass(request, context);
-  return "refused" in pass ? null : pass;
+/** One line per register or unregister. The device shows only as its mark, the account not at all. */
+function logPass(action: "register" | "unregister", status: number, why: string, pass?: { device: string; serial: string }) {
+  const slot = pass ? (/-(\d+)$/.exec(pass.serial.slice("person-".length + 36))?.[1] ?? "1") : "?";
+  const device = pass ? walletDeviceMark(pass.device) : "?";
+  console.info(`[wallet] ${action} ${status} ${why} slot ${slot} device ${device}`);
 }
 
-/** One line per unregister, without device or account ids. */
-function logUnregister(status: number, why: string, serial?: string) {
-  const slot = serial ? (/-(\d+)$/.exec(serial.slice("person-".length + 36))?.[1] ?? "1") : "?";
-  console.info(`[wallet] unregister ${status} ${why} slot ${slot}`);
-}
-
-/** Wallet calls this once the pass is on the device. */
+/** Wallet calls this once the pass is on the device. Success only after the row and the account are written. */
 export async function POST(request: Request, context: RouteProps) {
-  const pass = await knownPass(request, context);
-  if (!pass) return noStore(401);
+  const pass = await checkPass(request, context);
+  if ("refused" in pass) {
+    logPass("register", 401, pass.refused);
+    return noStore(401);
+  }
   const body = (await request.json().catch(() => null)) as { pushToken?: unknown } | null;
   const pushToken = typeof body?.pushToken === "string" ? body.pushToken.trim() : "";
-  if (pushToken.length < 16 || pushToken.length > 512 || /\s/.test(pushToken)) return noStore(400);
+  if (pushToken.length < 16 || pushToken.length > 512 || /\s/.test(pushToken)) {
+    logPass("register", 400, "push token", pass);
+    return noStore(400);
+  }
   try {
     const saved = await registerPassDevice(pass.serial, pass.device, pushToken);
-    if (!saved) return noStore(401);
-    return noStore(saved === "created" ? 201 : 200);
+    const status = !saved ? 401 : saved === "created" ? 201 : 200;
+    logPass("register", status, saved ?? "no account", pass);
+    return noStore(status);
   } catch (error) {
     console.error("[wallet] register", error instanceof Error ? error.message : error);
+    logPass("register", 500, "db error", pass);
     return noStore(500);
   }
 }
 
-/** Wallet calls this when the pass is deleted. */
+/** Wallet calls this when the pass is deleted. 200 once the registration is gone, including when it already was. */
 export async function DELETE(request: Request, context: RouteProps) {
   const pass = await checkPass(request, context);
   if ("refused" in pass) {
-    logUnregister(401, pass.refused);
+    logPass("unregister", 401, pass.refused);
     return noStore(401);
   }
   try {
-    const { removed, row } = await unregisterPassDevice(pass.serial, pass.device);
-    logUnregister(removed ? 200 : 401, `${removed ? "account ok" : "no account"}, row ${row}`, pass.serial);
-    return noStore(removed ? 200 : 401);
+    const gone = await unregisterPassDevice(pass.serial, pass.device);
+    if (!gone) {
+      logPass("unregister", 401, "serial", pass);
+      return noStore(401);
+    }
+    logPass("unregister", 200, `row ${gone.row}${gone.account ? "" : ", no account"}`, pass);
+    return noStore(200);
   } catch (error) {
     console.error("[wallet] unregister", error instanceof Error ? error.message : error);
+    logPass("unregister", 500, "db error", pass);
     return noStore(500);
   }
 }
