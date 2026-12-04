@@ -55,6 +55,9 @@ async function rememberDevice(ownerId: string, serial: string, device: string, p
 
 export type DeviceRowResult = "deleted" | "already absent" | "db error" | "no table";
 
+/** Postgres undefined table, and PostgREST's table missing from its schema cache. A denied grant is not one of them. */
+const NO_TABLE_CODES = new Set(["42P01", "PGRST205"]);
+
 async function forgetDevice(serial: string, device: string): Promise<DeviceRowResult> {
   const admin = createAdminSupabaseClient();
   const removed = await admin
@@ -63,7 +66,7 @@ async function forgetDevice(serial: string, device: string): Promise<DeviceRowRe
     .eq("device", device)
     .eq("serial", serial);
   if (removed.error) {
-    if (missingTable(removed.error.message)) return "no table";
+    if (NO_TABLE_CODES.has(removed.error.code ?? "")) return "no table";
     console.error("[wallet] device row", removed.error.message);
     return "db error";
   }
