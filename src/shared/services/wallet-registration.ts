@@ -53,10 +53,21 @@ async function rememberDevice(ownerId: string, serial: string, device: string, p
   if (saved.error && !missingTable(saved.error.message)) console.error("[wallet] device row", saved.error.message);
 }
 
-async function forgetDevice(serial: string, device: string) {
+export type DeviceRowResult = "deleted" | "already absent" | "db error" | "no table";
+
+async function forgetDevice(serial: string, device: string): Promise<DeviceRowResult> {
   const admin = createAdminSupabaseClient();
-  const removed = await admin.from("wallet_pass_devices").delete().eq("device", device).eq("serial", serial);
-  if (removed.error && !missingTable(removed.error.message)) console.error("[wallet] device row", removed.error.message);
+  const removed = await admin
+    .from("wallet_pass_devices")
+    .delete({ count: "exact" })
+    .eq("device", device)
+    .eq("serial", serial);
+  if (removed.error) {
+    if (missingTable(removed.error.message)) return "no table";
+    console.error("[wallet] device row", removed.error.message);
+    return "db error";
+  }
+  return (removed.count ?? 0) > 0 ? "deleted" : "already absent";
 }
 
 /** Apple Wallet registered a device for this pass. */
@@ -87,21 +98,24 @@ export async function registerPassDevice(serial: string, device: string, pushTok
   throw new Error("Could not store the Wallet registration");
 }
 
-/** Apple Wallet removed the pass from this device. */
-export async function unregisterPassDevice(serial: string, device: string): Promise<boolean> {
+/** Apple Wallet removed the pass from this device. `row` is what happened to the table row. */
+export async function unregisterPassDevice(
+  serial: string,
+  device: string,
+): Promise<{ removed: boolean; row: DeviceRowResult | "not tried" }> {
   const ownerId = ownerIdFromSerial(serial);
-  if (!ownerId) return false;
-  await forgetDevice(serial, device);
+  if (!ownerId) return { removed: false, row: "not tried" };
+  const row = await forgetDevice(serial, device);
   const { admin, user } = await accountUser(ownerId);
-  if (!user) return false;
+  if (!user) return { removed: false, row };
   const devices = readDevices(user.app_metadata?.wallet_devices);
-  const next = devices.filter((row) => !(row.serial === serial && row.device === device));
-  if (next.length === devices.length) return true;
+  const next = devices.filter((entry) => !(entry.serial === serial && entry.device === device));
+  if (next.length === devices.length) return { removed: true, row };
   const saved = await admin.auth.admin.updateUserById(ownerId, {
     app_metadata: { ...user.app_metadata, wallet_devices: next },
   });
   if (saved.error) throw new Error(saved.error.message);
-  return true;
+  return { removed: true, row };
 }
 
 /** True when Wallet has registered a device for this card's pass. */
