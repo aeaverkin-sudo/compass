@@ -10,7 +10,7 @@ import {
 } from "@/shared/services/card-zones";
 import { loadVisibleCardItems } from "@/shared/services/public-card";
 import { setPrimaryCard } from "@/shared/services/primary-card";
-import { buildPass, type PassField } from "@/shared/services/wallet-pass";
+import { buildPass } from "@/shared/services/wallet-pass";
 import { passAuthenticationToken, walletSerialFor } from "@/shared/services/wallet-registration";
 import { walletNumber, walletStrip } from "@/shared/services/wallet-strip";
 import { walletCardQr, type WalletBackField } from "@/shared/services/wallet-pass-content";
@@ -89,17 +89,6 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-/** 01 left and 02 right under the strip: the first row of each of the card's first two sections. */
-function portfolioFields(sections: CardZoneSection[]): PassField[] {
-  return sections.slice(0, PORTFOLIO_FIELDS).flatMap((section, index) => {
-    const value = oneLine(section.rows[0]?.value ?? "");
-    if (!value) return [];
-    const number = String(index + 1).padStart(2, "0");
-    const textAlignment = index === 0 ? "PKTextAlignmentLeft" : "PKTextAlignmentRight";
-    return [{ key: `row${number}`, label: `${number} · ${section.title}`.toUpperCase(), value, textAlignment }];
-  });
-}
-
 /** The section headed About, else the first long text the card shows. */
 function cardAbout(sections: CardZoneSection[]): string | null {
   const titled = sections.find((section) => section.title.trim().toLowerCase() === "about");
@@ -114,7 +103,6 @@ function shownAddress(url: string): string {
   return url.replace(/^https?:\/\//, "").replace(/^www\./, "");
 }
 
-const PORTFOLIO_FIELDS = 2;
 const ABOUT_MAX = 280;
 const SUPPORT_EMAIL = "support@adedme.com";
 const UNDER_QR = "TAP ⋯ TO OPEN MENU";
@@ -220,7 +208,6 @@ export async function buildPersonalPass(cardId: string, ownerId: string, origin:
     logo,
     headerFields: [],
     strip,
-    secondaryFields: portfolioFields(sections),
     backFields: [
       backLink("portfolio", "Portfolio", address, portfolio),
       backLink("scan", "Scanner", "Open in app", `${origin}/scan`),
