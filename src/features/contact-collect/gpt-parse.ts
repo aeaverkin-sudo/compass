@@ -2,7 +2,7 @@ import "server-only";
 
 import {
   readVoiceReply,
-  speakerSaidName,
+  nameSourceConfirmed,
   voiceResponseFormat,
   type VoiceReply,
 } from "@/features/contact-collect/apply-voice-form";
@@ -47,10 +47,16 @@ Ignore filler words and false starts. Follow the latest explicit correction.
 Keep spoken phone digits and number groups in order. Never add a digit or a country code.
 For emails and handles, follow spelled letters, digits, and punctuation exactly.
 Add a new line when the speaker gives a second number. Replace only the line they identify.
-Keep existing values unless the speaker changes them.
 Put named events and places in the note.
 If a value is unclear, keep that field as it is and list it in "unclear".
-${ASK_ENGLISH}
+Update the current contact using the latest spoken transcript.
+Start with the current form. Copy every field the speaker did not address exactly as it is, including its spelling, script and case.
+Apply the English-language rules only to a value the speaker gives or corrects in this recording. A bare introduction counts: "Сергей, компания Север" gives both a person's name and a company.
+For a new name, prefer the Latin spelling the speaker specifies. Otherwise transliterate it. Preserve capitalization such as McDonald.
+An email address, handle, domain or company name is not evidence of the person's name. "Добавь почту petrov@example.com" changes only the email, even when the current surname is Петров.
+Translate a newly dictated job title into natural English while preserving its meaning. Use CEO when the speaker says CEO.
+For a company, use the spelling given or transliterate what was clearly heard. If unclear, keep its current value and add "company" to unclear. Never guess a better-known brand.
+nameSource is the exact words from this transcript that introduce or correct the person's name, or an empty string when this recording does not name them. Do not copy a name out of an email, a handle, or a link.
 {"lineId":null,"kind":"phone","value":"+447700900123","flags":["wa"]}
 {"lineId":null,"kind":"telegram","value":"Telegram / @radiotest","flags":[]}
 {"event":"","place":"","context":"","replace":false}`;
@@ -153,12 +159,17 @@ async function chat(content: unknown): Promise<ParseResult> {
   return { ok: true, draft: contactReading(parsed, { allowSets: false }) };
 }
 
+/** The voice form filler. One model call. The name is accepted only when `nameSource` is in the transcript. */
+export async function readSpokenForm(form: VoiceForm | null, transcript: string): Promise<ParseResult> {
+  return chatVoice(form, transcript);
+}
+
 async function chatVoice(form: VoiceForm | null, transcript: string): Promise<ParseResult> {
   const parsed = await complete(ASK_VOICE, voiceUserContent(transcript, form), true);
   if (isFailure(parsed)) return parsed;
   const voice = readVoiceReply(parsed, transcript);
   if (!voice) return { ok: false, status: 502, error: "Could not read that." };
-  return { ok: true, voice, nameHeard: speakerSaidName(transcript, voice.displayName) };
+  return { ok: true, voice, nameHeard: nameSourceConfirmed(transcript, voice.nameSource) };
 }
 
 async function transcribe(audio: NonNullable<ParseInput["audio"]>): Promise<string | ParseResult> {

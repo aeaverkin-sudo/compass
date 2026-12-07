@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 
 register(new URL("./voice-reading.alias-hook.mjs", import.meta.url), pathToFileURL("./"));
 
-const { applyVoiceForm, readVoiceReply, speakerSaidName, voiceResponseFormat, voiceResponseSchema } = await import(
+const { applyVoiceForm, nameSourceConfirmed, readVoiceReply, voiceResponseFormat, voiceResponseSchema } = await import(
   "./apply-voice-form.ts"
 );
 const { externalLineIsRed } = await import("./lines.ts");
@@ -50,6 +50,7 @@ function reply(over: Record<string, unknown> = {}) {
     note: { event: "", place: "", context: "", replace: false },
     removed: [],
     unclear: [],
+    nameSource: "",
     ...over,
   };
 }
@@ -287,11 +288,18 @@ test("a spoken correction replaces the name, and a phone-only reply does not", (
     displayName: "Сергей Петров",
     lines: [{ id: "phone-a", value: "+447700900123", flags: ["wa"] as ("wa" | "tg")[] }],
   });
-  assert.equal(speakerSaidName("исправь имя на Sergey Petrov, латиницей", "Sergey Petrov"), true);
-  const corrected = applyVoiceForm(before, reply({ displayName: "Sergey Petrov" }), { nameHeard: true });
+  assert.equal(nameSourceConfirmed("исправь имя на Sergey Petrov, латиницей", "Sergey Petrov"), true);
+  assert.equal(nameSourceConfirmed("Сергей, компания Север", "Сергей"), true);
+  assert.equal(nameSourceConfirmed("Сергей, компания Север", "Sergei"), false);
+  assert.equal(nameSourceConfirmed("Добавь почту petrov@example.com", "petrov"), false);
+  assert.equal(nameSourceConfirmed("Добавь почту petrov@example.com", ""), false);
+  assert.equal(nameSourceConfirmed("напиши @petrov", "petrov"), false);
+  const corrected = applyVoiceForm(before, reply({ displayName: "Sergey Petrov", nameSource: "Sergey Petrov" }), {
+    nameHeard: true,
+  });
   assert.equal(corrected.state.displayName, "Sergey Petrov");
 
-  assert.equal(speakerSaidName("добавь телефон +79258596333", "Sergei Petrov"), false);
+  assert.equal(nameSourceConfirmed("добавь телефон +79258596333", "Sergei Petrov"), false);
   const phoneOnly = applyVoiceForm(
     before,
     reply({

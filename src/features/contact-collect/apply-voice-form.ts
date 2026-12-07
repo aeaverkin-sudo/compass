@@ -29,6 +29,8 @@ export type VoiceReply = {
   note: VoiceNote;
   removed: string[];
   unclear: string[];
+  /** Exact spoken words for this name. Empty when the recording does not name the person. */
+  nameSource: string;
 };
 
 export type VoiceFormState = {
@@ -89,8 +91,13 @@ export const voiceResponseSchema = {
     note: NOTE_SCHEMA,
     removed: { type: "array", items: { type: "string" } },
     unclear: { type: "array", items: { type: "string" } },
+    nameSource: {
+      type: "string",
+      description:
+        "Exact words from this transcript that introduce or correct the person's name. Empty when the speaker does not name them.",
+    },
   },
-  required: ["displayName", "position", "company", "contacts", "note", "removed", "unclear"],
+  required: ["displayName", "position", "company", "contacts", "note", "removed", "unclear", "nameSource"],
 };
 
 export function voiceResponseFormat() {
@@ -176,24 +183,24 @@ export function latinVoiceName(value: string) {
   return out.replace(/\s+/g, " ").trim();
 }
 
-function nameKey(value: string) {
-  return latinVoiceName(value).replace(/\s+/g, " ").trim().toLowerCase();
+function maskAddressSpans(transcript: string) {
+  return transcript
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, (match) => " ".repeat(match.length))
+    .replace(/https?:\/\/\S+/gi, (match) => " ".repeat(match.length))
+    .replace(/(^|[\s(])@[A-Za-z0-9_]+/g, (match) => " ".repeat(match.length))
+    .replace(/(^|[\s(])(?:t\.me|telegram\.me|instagram\.com)\/[A-Za-z0-9_]+/gi, (match) => " ".repeat(match.length));
 }
 
-const NAME_CUE = /имя|латини|latin|зовут|\bname\b/i;
-
-/** True when this recording names or corrects the person, not when the model only echoes the form. */
-export function speakerSaidName(transcript: string, proposed: string): boolean {
-  const said = transcript.trim();
-  const next = proposed.trim();
-  if (!said || !next) return false;
-  const saidKey = nameKey(said);
-  const words = next
-    .split(/[\s-]+/)
-    .map((word) => nameKey(word))
-    .filter((word) => word.length >= 2);
-  if (words.some((word) => saidKey.includes(word))) return true;
-  return NAME_CUE.test(said);
+/**
+ * The quoted words must stand in the transcript as a name.
+ * A hit only inside an email, a nick, or a link does not count.
+ */
+export function nameSourceConfirmed(transcript: string, nameSource: string): boolean {
+  const quote = nameSource.trim();
+  if (!quote) return false;
+  const masked = maskAddressSpans(transcript);
+  const escaped = quote.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu").test(masked);
 }
 
 function markedUnclear(unclear: string[], ...aliases: string[]) {
@@ -247,6 +254,7 @@ export function readVoiceReply(value: unknown, transcript: string): VoiceReply |
   const company = text(record.company, COMPANY_MAX);
   const removed = strings(record.removed, 80);
   const unclear = strings(record.unclear, 80);
+  const nameSource = record.nameSource === undefined ? "" : text(record.nameSource, NAME_MAX);
   const noteRecord = record.note;
   if (
     displayName == null ||
@@ -254,6 +262,7 @@ export function readVoiceReply(value: unknown, transcript: string): VoiceReply |
     company == null ||
     !removed ||
     !unclear ||
+    nameSource == null ||
     !noteRecord ||
     typeof noteRecord !== "object" ||
     Array.isArray(noteRecord)
@@ -312,6 +321,7 @@ export function readVoiceReply(value: unknown, transcript: string): VoiceReply |
     note: { event, place, context, replace: note.replace },
     removed,
     unclear,
+    nameSource,
   };
 }
 
