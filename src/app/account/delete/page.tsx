@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ScreenHeader } from "@/shared/components/screen-header";
 import { VALUE_AXIS_PX } from "@/shared/layout/axes";
 import { clearRegisteredDevice } from "@/shared/lib/registered-device";
-import { ignoreNextSignedOut } from "@/shared/lib/session-bootstrap";
+import { ignoreNextSignedOut, noteSignedOutByHand } from "@/shared/lib/session-bootstrap";
 import { createBrowserSupabaseClient } from "@/shared/lib/supabase/browser";
 import { dropPendingItemUpserts } from "@/shared/services/card-items-sync";
 import { dropPendingCardUpserts, forgetLibraryOwner } from "@/shared/services/card-sync";
@@ -49,6 +49,7 @@ export default function DeleteAccountPage() {
       clearRegisteredDevice();
       ignoreNextSignedOut();
       await createBrowserSupabaseClient().auth.signOut();
+      noteSignedOutByHand();
       router.replace("/");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not delete the account");

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AdedWordmark } from "@/shared/components/aded-wordmark";
-import { useAccountAccess, useSessionBootstrap } from "@/shared/hooks/use-session-bootstrap";
+import { useAccountAccess, useSessionChecked } from "@/shared/hooks/use-session-bootstrap";
 import { useStoreHydrated } from "@/shared/hooks/use-store-hydrated";
 import { track } from "@/shared/lib/funnel";
 import { homeEntryHref } from "@/shared/lib/home-entry";
@@ -135,9 +135,9 @@ export function PosterWallLanding() {
   const pendingEntry = useRef(false);
   aboutOpen.current = about;
   const hydrated = useStoreHydrated();
-  const sessionReady = useSessionBootstrap();
+  const checked = useSessionChecked();
   const inside = useAccountAccess();
-  const entry = homeEntryHref({ hydrated, sessionReady, inside });
+  const entry = homeEntryHref({ hydrated, checked, inside });
 
   useEffect(() => {
     const content = concrete.current;

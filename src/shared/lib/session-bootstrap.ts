@@ -1,10 +1,13 @@
-import { deviceWasRegistered } from "@/shared/lib/registered-device";
+import { deviceWasRegistered, signInPath } from "@/shared/lib/registered-device";
 
 type Listener = () => void;
 
+/** Sign out or Delete account was tapped in this browser. Kept until the next sign-in. */
 const SIGNED_OUT_KEY = "aded-signed-out";
 let ready = false;
 let registrationRequired = false;
+/** What the session check found: not done yet, done, or the server was out of reach. */
+let sessionCheck: "pending" | "done" | "unreachable" = "pending";
 const listeners = new Set<Listener>();
 
 /** Called once SupabaseSession finishes its first auth check. */
@@ -35,9 +38,9 @@ export function markRegistrationRequired() {
 /** A registered session is in place. The expired-login flag must not survive a client navigation. */
 export function clearRegistrationRequired() {
   try {
-    sessionStorage.removeItem(SIGNED_OUT_KEY);
+    localStorage.removeItem(SIGNED_OUT_KEY);
   } catch {
-    // The mark dies with the tab.
+    // Private mode can block storage.
   }
   if (!registrationRequired) return;
   registrationRequired = false;
@@ -61,22 +64,50 @@ export function registeredSession() {
   return registeredNow;
 }
 
+/** The session check on this page load has an answer. A camera card skips the check. */
+export function settleSessionCheck(result: "done" | "unreachable") {
+  if (sessionCheck === result) return;
+  sessionCheck = result;
+  for (const listener of listeners) listener();
+}
+
+export function sessionChecked() {
+  return sessionCheck !== "pending";
+}
+
 /**
  * The one rule for the working screens: a registered session in this tab, or a
  * registered phone whose session check could not reach the server. An anonymous
- * session, Sign out and a lost login are outside.
+ * session, Sign out, Delete account and a lost login are outside.
  */
 export function accountAccess() {
-  return !registrationRequired && (registeredNow || deviceWasRegistered());
+  if (registrationRequired) return false;
+  if (registeredNow) return true;
+  return sessionCheck === "unreachable" && deviceWasRegistered();
 }
 
-/** Sign out was tapped in this tab, so the way out is the landing, not Sign in. */
-export function signedOutHere() {
+/** Sign out or Delete account. Until the next sign-in, the way out is the landing, not Sign in. */
+export function noteSignedOutByHand() {
   try {
-    return sessionStorage.getItem(SIGNED_OUT_KEY) === "1";
+    localStorage.setItem(SIGNED_OUT_KEY, "1");
+  } catch {
+    // Private mode can block storage. This page load still leaves to the landing.
+  }
+  noteRegisteredSession(false);
+  markRegistrationRequired();
+}
+
+export function signedOutByHand() {
+  try {
+    return localStorage.getItem(SIGNED_OUT_KEY) === "1";
   } catch {
     return false;
   }
+}
+
+/** Where an owner screen sends someone outside: Sign in for a lost login, the landing for everyone else. */
+export function outsidePath(options?: { expired?: boolean }) {
+  return registrationRequired && !signedOutByHand() ? signInPath(options) : "/";
 }
 
 let ignoredSignedOut = 0;

@@ -11,7 +11,6 @@ import {
   forgetAccountEmail,
   markRegisteredDevice,
   rememberAccountEmail,
-  signInPath,
   userCanSignInWithPassword,
 } from "@/shared/lib/registered-device";
 import {
@@ -24,6 +23,8 @@ import {
   markRegistrationRequired,
   markSessionBootstrapComplete,
   noteRegisteredSession,
+  outsidePath,
+  settleSessionCheck,
 } from "@/shared/lib/session-bootstrap";
 import { dropPendingItemUpserts } from "@/shared/services/card-items-sync";
 import { dropPendingCardUpserts, forgetLibraryOwner, hydrateCardsFromServer } from "@/shared/services/card-sync";
@@ -104,7 +105,7 @@ function sendRegisteredDeviceToSignIn() {
   noteRegisteredSession(false);
   markRegistrationRequired();
   if (!isOwnerRoute(window.location.pathname)) return;
-  window.location.replace(signInPath({ expired: true }));
+  window.location.replace(outsidePath({ expired: true }));
 }
 
 /** The stored user is gone. A fresh trial must not be treated as a lost login. */
@@ -155,6 +156,7 @@ export function SupabaseSession() {
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (!url || !anonKey) {
       console.error("[supabase] missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY");
+      settleSessionCheck("done");
       markSessionBootstrapComplete();
       void hydrateCardsFromServer();
       return;
@@ -184,6 +186,7 @@ export function SupabaseSession() {
 
     void (async () => {
       let googleAnswer: boolean | null = null;
+      let reached = true;
       try {
         const { data: existing, error: existingError } = await supabase.auth.getUser();
         if (isDeadAuthSession(existingError)) {
@@ -205,6 +208,7 @@ export function SupabaseSession() {
             existingError.status === 429)
         ) {
           console.error("[supabase] session check failed, keeping the stored login", existingError.message);
+          reached = false;
           // A server still out of reach gives the pull no user, so it touches nothing; Main stops waiting either way.
           void hydrateCardsFromServer();
           return;
@@ -227,6 +231,7 @@ export function SupabaseSession() {
         await openAnonymous(supabase);
       } finally {
         if (googleAnswer !== null) settleGoogleReturn(googleAnswer);
+        settleSessionCheck(reached ? "done" : "unreachable");
         markSessionBootstrapComplete();
       }
     })();

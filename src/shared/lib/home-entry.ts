@@ -1,6 +1,7 @@
 export type HomeGate = {
   hydrated: boolean;
-  sessionReady: boolean;
+  /** `sessionChecked()`: the check on this page load has an answer. */
+  checked: boolean;
   /** `accountAccess()` at render time. */
   inside: boolean;
 };
@@ -18,6 +19,6 @@ export function isInstalledApp() {
  * Null means keep waiting.
  */
 export function homeEntryHref(gate: HomeGate): string | null {
-  if (!gate.hydrated || !gate.sessionReady) return null;
+  if (!gate.hydrated || !gate.checked) return null;
   return gate.inside ? "/main" : "/create";
 }

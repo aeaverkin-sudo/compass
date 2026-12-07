@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { MainScreen } from "@main/components/main-screen";
 import { ConsentRefresh } from "@/shared/components/consent-refresh";
 import { useCardsHydrated } from "@/shared/hooks/use-cards-hydrated";
-import { useAccountAccess, useRegistrationRequired, useSessionBootstrap } from "@/shared/hooks/use-session-bootstrap";
+import { useAccountAccess, useRegistrationRequired, useSessionChecked } from "@/shared/hooks/use-session-bootstrap";
 import { useStoreHydrated } from "@/shared/hooks/use-store-hydrated";
-import { signInPath } from "@/shared/lib/registered-device";
-import { signedOutHere } from "@/shared/lib/session-bootstrap";
+import { deviceWasRegistered } from "@/shared/lib/registered-device";
+import { outsidePath } from "@/shared/lib/session-bootstrap";
 import { useAppStore } from "@/shared/store/app-store";
 
 function applyMainChrome() {
@@ -23,7 +23,7 @@ function applyMainChrome() {
 export default function MainPage() {
   const router = useRouter();
   const hydrated = useStoreHydrated();
-  const sessionReady = useSessionBootstrap();
+  const checked = useSessionChecked();
   const needsSignIn = useRegistrationRequired();
   const cardsReady = useCardsHydrated();
   const onboarded = useAppStore((state) => state.user.onboarded);
@@ -32,7 +32,8 @@ export default function MainPage() {
   // Signed in is inside, with or without a portfolio. Only Sign out leaves.
   const inside = useAccountAccess();
   // A registered phone draws its stored cards at once; the session check and the server pull catch up behind.
-  const cached = hydrated && onboarded && hasCards && inside;
+  // Once the check answers, only the access rule keeps them on screen.
+  const cached = hydrated && onboarded && hasCards && (inside || (!checked && !needsSignIn && deviceWasRegistered()));
 
   useLayoutEffect(() => {
     applyMainChrome();
@@ -44,11 +45,11 @@ export default function MainPage() {
   }, []);
 
   useEffect(() => {
-    if (!hydrated || !sessionReady || inside) return;
-    router.replace(needsSignIn && !signedOutHere() ? signInPath({ expired: true }) : "/");
-  }, [hydrated, sessionReady, needsSignIn, inside, router]);
+    if (!hydrated || !checked || inside) return;
+    router.replace(outsidePath({ expired: true }));
+  }, [hydrated, checked, inside, router]);
 
-  if (!cached && (!hydrated || !sessionReady || !cardsReady || !inside)) {
+  if (!cached && (!hydrated || !checked || !cardsReady || !inside)) {
     return <div className="compass-main fixed inset-y-0 bg-background" aria-hidden />;
   }
 

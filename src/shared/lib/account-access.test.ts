@@ -20,43 +20,63 @@ function storage() {
 }
 
 const local = storage();
-const session = storage();
-Object.assign(globalThis, { localStorage: local, sessionStorage: session });
+Object.assign(globalThis, { localStorage: local, sessionStorage: storage() });
 
 const bootstrap = await import("./session-bootstrap.ts");
 const { homeEntryHref } = await import("./home-entry.ts");
-const { isAccountUser, markRegisteredDevice } = await import("./registered-device.ts");
+const { clearRegisteredDevice, isAccountUser, markRegisteredDevice } = await import("./registered-device.ts");
+
+const EXPIRED = "/register?signin=1&expired=1";
 
 function reset() {
   local.clear();
-  session.clear();
   bootstrap.noteRegisteredSession(false);
   bootstrap.clearRegistrationRequired();
 }
+
+function iconLaunch() {
+  return homeEntryHref({ hydrated: true, checked: bootstrap.sessionChecked(), inside: bootstrap.accountAccess() });
+}
+
+// The check result lives for the page load, so these three run first and in this order.
+test("before the session check answers, the device mark alone lets no one in", () => {
+  reset();
+  markRegisteredDevice();
+  assert.equal(bootstrap.sessionChecked(), false);
+  assert.equal(bootstrap.accountAccess(), false);
+  assert.equal(iconLaunch(), null, "the icon waits");
+});
+
+test("a registered phone whose check could not reach the server stays inside", () => {
+  reset();
+  markRegisteredDevice();
+  bootstrap.settleSessionCheck("unreachable");
+  assert.equal(bootstrap.accountAccess(), true);
+  assert.equal(iconLaunch(), "/main");
+  clearRegisteredDevice();
+  assert.equal(bootstrap.accountAccess(), false, "a phone that never registered is not let in offline");
+});
+
+test("once the server answered without a registered session, the device mark is not enough", () => {
+  reset();
+  markRegisteredDevice();
+  bootstrap.settleSessionCheck("done");
+  assert.equal(bootstrap.accountAccess(), false);
+  assert.equal(iconLaunch(), "/create", "the landing");
+});
 
 test("a registered session is inside, with or without a portfolio", () => {
   reset();
   bootstrap.noteRegisteredSession(true);
   assert.equal(bootstrap.accountAccess(), true);
+  assert.equal(iconLaunch(), "/main");
 });
 
-test("an anonymous session or none on a new phone is outside", () => {
+test("an anonymous session or none is outside and gets the landing", () => {
   reset();
   assert.equal(bootstrap.accountAccess(), false);
-});
-
-test("a registered phone that could not reach the server stays inside", () => {
-  reset();
-  markRegisteredDevice();
-  assert.equal(bootstrap.accountAccess(), true);
-});
-
-test("Sign out and a lost login are outside, even on a registered phone", () => {
-  reset();
-  markRegisteredDevice();
-  bootstrap.noteRegisteredSession(true);
-  bootstrap.markRegistrationRequired();
-  assert.equal(bootstrap.accountAccess(), false);
+  assert.equal(iconLaunch(), "/create");
+  assert.equal(bootstrap.outsidePath(), "/");
 });
 
 test("a sign-in in the same tab tells the screens at once", () => {
@@ -72,20 +92,48 @@ test("a sign-in in the same tab tells the screens at once", () => {
   assert.equal(bootstrap.accountAccess(), true);
 });
 
-test("Sign out in this tab is remembered for the way back", () => {
+test("Sign out leaves to the landing, now and when a working address is opened again", () => {
   reset();
-  assert.equal(bootstrap.signedOutHere(), false);
-  session.setItem("aded-signed-out", "1");
-  assert.equal(bootstrap.signedOutHere(), true);
-  bootstrap.clearRegistrationRequired();
-  assert.equal(bootstrap.signedOutHere(), false, "the next sign-in in this tab clears it");
+  markRegisteredDevice();
+  bootstrap.noteRegisteredSession(true);
+  bootstrap.noteSignedOutByHand();
+  assert.equal(bootstrap.registeredSession(), false);
+  assert.equal(bootstrap.accountAccess(), false);
+  assert.equal(iconLaunch(), "/create");
+  assert.equal(bootstrap.outsidePath(), "/", "the gate");
+  // The next page load finds no session on a registered phone and marks the login lost.
+  assert.equal(local.getItem("aded-signed-out"), "1", "the mark outlives the page");
+  bootstrap.markRegistrationRequired();
+  assert.equal(bootstrap.outsidePath({ expired: true }), "/", "not Session expired");
 });
 
-test("the icon waits only for the session check, never for the cards", () => {
-  assert.equal(homeEntryHref({ hydrated: false, sessionReady: true, inside: true }), null);
-  assert.equal(homeEntryHref({ hydrated: true, sessionReady: false, inside: true }), null);
-  assert.equal(homeEntryHref({ hydrated: true, sessionReady: true, inside: true }), "/main");
-  assert.equal(homeEntryHref({ hydrated: true, sessionReady: true, inside: false }), "/create");
+test("Delete account drops the session in memory, so the icon opens the landing, not Main", () => {
+  reset();
+  markRegisteredDevice();
+  bootstrap.noteRegisteredSession(true);
+  clearRegisteredDevice();
+  bootstrap.noteSignedOutByHand();
+  assert.equal(bootstrap.registeredSession(), false);
+  assert.equal(iconLaunch(), "/create");
+  assert.equal(bootstrap.outsidePath({ expired: true }), "/");
+});
+
+test("a lost login, with no Sign out tapped, still says Session expired", () => {
+  reset();
+  markRegisteredDevice();
+  bootstrap.markRegistrationRequired();
+  assert.equal(bootstrap.accountAccess(), false);
+  assert.equal(bootstrap.outsidePath({ expired: true }), EXPIRED);
+});
+
+test("the next sign-in clears the Sign out mark", () => {
+  reset();
+  bootstrap.noteSignedOutByHand();
+  assert.equal(bootstrap.signedOutByHand(), true);
+  bootstrap.clearRegistrationRequired();
+  assert.equal(bootstrap.signedOutByHand(), false);
+  bootstrap.markRegistrationRequired();
+  assert.equal(bootstrap.outsidePath({ expired: true }), EXPIRED, "a later lost login is Session expired again");
 });
 
 test("Account counts a signed-in user as registered, not an anonymous one or an unkept event pass", () => {
