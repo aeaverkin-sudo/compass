@@ -790,7 +790,7 @@ export function EntryPage({
                   <SectionNumber value="02" />
                   <span className="mt-[6px] block t-label text-[var(--grey)]">Email</span>
                 </div>
-                <div className="flex min-w-0 flex-col gap-[14px]">
+                <div className="flex min-w-0 flex-col">
                   <input
                     ref={emailRef}
                     type="email"
@@ -812,7 +812,7 @@ export function EntryPage({
                     className="t-body m-0 w-full border-0 border-b border-[var(--rule)] bg-transparent p-0 outline-none placeholder:text-[var(--placeholder)]"
                     style={{ color: emailMarked ? ENTRY_MARK : emailLive ? "var(--ink)" : "var(--placeholder)" }}
                   />
-                  <span className="flex min-w-0 items-center gap-2 border-b border-[var(--rule)]">
+                  <span className="mt-[14px] flex min-w-0 items-center gap-2 border-b border-[var(--rule)]">
                     <input
                       type={passwordVisible ? "text" : "password"}
                       autoCapitalize="none"
@@ -834,7 +834,7 @@ export function EntryPage({
                     </button>
                   </span>
                   {passwordShown.length > 0 && passwordShown.length < PASSWORD_MIN ? (
-                    <p className="m-0 t-meta text-[var(--ink)]">At least 8 characters.</p>
+                    <p className="mt-[14px] mb-0 t-meta text-[var(--ink)]">At least 8 characters.</p>
                   ) : null}
                   {codeStep ? (
                     <input
@@ -846,11 +846,11 @@ export function EntryPage({
                       placeholder="6-digit code from email"
                       value={code}
                       onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                      className="t-body m-0 w-full border-0 border-b border-[var(--rule)] bg-transparent p-0 text-[var(--ink)] outline-none placeholder:text-[var(--placeholder)]"
+                      className="t-body mt-[14px] mb-0 w-full border-0 border-b border-[var(--rule)] bg-transparent p-0 text-[var(--ink)] outline-none placeholder:text-[var(--placeholder)]"
                     />
                   ) : null}
-                  {sentNote ? <p className="m-0 t-meta text-[var(--ink)]">{sentNote}</p> : null}
-                  <span className="flex min-w-0 items-center gap-2">
+                  {sentNote ? <p className="mt-[14px] mb-0 t-meta text-[var(--ink)]">{sentNote}</p> : null}
+                  <span className="mt-[8px] flex min-h-[38px] min-w-0 items-center gap-2">
                     <label htmlFor="create-terms" className="t-meta min-w-0 text-[var(--ink)]">
                       I agree with{" "}
                       <Link href="/terms" className="underline">
@@ -869,11 +869,11 @@ export function EntryPage({
                       className="ml-auto size-4 shrink-0 rounded-none border border-[var(--rule)] bg-white"
                     />
                   </span>
-                  {error ? <p className="m-0 t-meta text-[var(--ink)]">{error}</p> : null}
+                  {error ? <p className="mt-[8px] mb-0 t-meta text-[var(--ink)]">{error}</p> : null}
                   <button
                     type="submit"
                     disabled={!ready || busy}
-                    className="press mt-[18px] w-full border-0 bg-sky px-6 py-3 t-caps text-[var(--ink)] shadow-none disabled:text-[var(--grey)] [-webkit-tap-highlight-color:transparent]"
+                    className="press mt-[8px] w-full border-0 bg-sky px-6 py-3 t-caps text-[var(--ink)] shadow-none disabled:text-[var(--grey)] [-webkit-tap-highlight-color:transparent]"
                   >
                     Sign up
                   </button>
