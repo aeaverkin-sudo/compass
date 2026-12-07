@@ -7,7 +7,8 @@ import { ConsentRefresh } from "@/shared/components/consent-refresh";
 import { useCardsHydrated } from "@/shared/hooks/use-cards-hydrated";
 import { useRegistrationRequired, useSessionBootstrap } from "@/shared/hooks/use-session-bootstrap";
 import { useStoreHydrated } from "@/shared/hooks/use-store-hydrated";
-import { signInPath } from "@/shared/lib/registered-device";
+import { deviceWasRegistered, signInPath } from "@/shared/lib/registered-device";
+import { registeredSession } from "@/shared/lib/session-bootstrap";
 import { useAppStore } from "@/shared/store/app-store";
 
 function applyMainChrome() {
@@ -30,6 +31,8 @@ export default function MainPage() {
   const hasCards = cardCount > 0;
   // A returning device draws its stored cards at once; the session check and the server pull catch up behind.
   const cached = hydrated && onboarded && hasCards && !needsSignIn;
+  // Signed in is inside, with or without a portfolio. Only Sign out leaves.
+  const inside = onboarded || (sessionReady && (registeredSession() || deviceWasRegistered()));
 
   useLayoutEffect(() => {
     applyMainChrome();
@@ -53,12 +56,12 @@ export default function MainPage() {
       return;
     }
     if (!cardsReady) return;
-    if (!onboarded) router.replace("/");
-  }, [hydrated, sessionReady, needsSignIn, cardsReady, onboarded, cardCount, router]);
+    if (!inside) router.replace("/");
+  }, [hydrated, sessionReady, needsSignIn, cardsReady, inside, router]);
 
   if (
     !cached &&
-    (!hydrated || !sessionReady || needsSignIn || !cardsReady || !onboarded)
+    (!hydrated || !sessionReady || needsSignIn || !cardsReady || !inside)
   ) {
     return <div className="compass-main fixed inset-y-0 bg-background" aria-hidden />;
   }

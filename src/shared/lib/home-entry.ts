@@ -1,4 +1,5 @@
 import { deviceWasRegistered } from "@/shared/lib/registered-device";
+import { registeredSession } from "@/shared/lib/session-bootstrap";
 import { useAppStore } from "@/shared/store/app-store";
 import type { Card } from "@/shared/types";
 
@@ -33,10 +34,9 @@ export function isInstalledApp() {
 export function homeEntryHref(gate: HomeGate): string | null {
   if (!gate.hydrated || !gate.sessionReady) return null;
   if (gate.needsSignIn) return "/create";
-  if (gate.onboarded) return "/main";
+  if (gate.onboarded || registeredSession() || deviceWasRegistered()) return "/main";
   if (!gate.cardsReady) return null;
   if (trialCardStarted(gate.cards)) return "/main";
-  if (gate.cards.length === 0 && deviceWasRegistered()) return "/create?account=1";
   return "/create";
 }
 
