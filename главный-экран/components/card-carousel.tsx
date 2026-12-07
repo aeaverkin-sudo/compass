@@ -60,8 +60,6 @@ type CardCarouselProps = {
   openAddRef?: RefObject<(() => void) | null>;
   onComposingChange?: (open: boolean) => void;
   /** Trial: the add slide looks empty but taps ask the person to register. */
-  needsAccount?: boolean;
-  onTrialSlot?: () => void;
   /** Line under the portfolio name and share control. A function picks it per card. */
   shareFootnote?: ReactNode | ((card: Card) => ReactNode);
   /** Card id → pass line under the QR, for a guest's event cards. */
@@ -98,8 +96,6 @@ export const CardCarousel = memo(function CardCarousel({
   openItemId = null,
   openAddRef,
   onComposingChange,
-  needsAccount = false,
-  onTrialSlot,
   shareFootnote,
   passMarks,
   compactOn = false,
@@ -570,8 +566,6 @@ export const CardCarousel = memo(function CardCarousel({
       return (
         <AddPortfolioSlide
           portfolioLimit={portfolioLimit}
-          locked={needsAccount}
-          onBlocked={onTrialSlot}
           onShow={onActiveIndexChange}
           active={index === activeIndex}
           frameTopPx={addFrameTopPx}

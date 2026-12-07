@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
 import {
@@ -119,10 +118,8 @@ function CardDeck({
   openItemId,
   openAddRef,
   onComposingChange,
-  needsAccount,
   shareFootnote,
   addNextFor,
-  onTrialSlot,
   onFill,
   onEdit,
   onActiveIndexChange,
@@ -144,10 +141,8 @@ function CardDeck({
   openItemId: string | null;
   openAddRef: RefObject<(() => void) | null>;
   onComposingChange: (open: boolean) => void;
-  needsAccount: boolean;
   shareFootnote: (card: Card) => ReactNode;
   addNextFor: (card: Card) => (() => void) | undefined;
-  onTrialSlot: () => void;
   onFill: (cardId: string, zoneId?: string, itemId?: string) => void;
   onEdit: (cardId: string) => void;
   onActiveIndexChange: (index: number) => void;
@@ -185,8 +180,6 @@ function CardDeck({
       onComposingChange={onComposingChange}
       shareFootnote={shareFootnote}
       addNextFor={addNextFor}
-      needsAccount={needsAccount}
-      onTrialSlot={onTrialSlot}
       onFill={onFill}
       onEdit={onEdit}
       onActiveIndexChange={(index) => onActiveIndexChange(fullIndexFor(faceCards, shown, index))}
@@ -247,10 +240,6 @@ export function MainScreen() {
   const account = useAccountStatus();
   const cardsHydrated = useCardsHydrated();
   const photoMissed = useSyncExternalStore(subscribePhotoMissed, readPhotoMissed, () => null);
-  const needsAccount = account !== null && !account.registered;
-  const [gateNonce, setGateNonce] = useState<number | null>(null);
-  const clearGate = useCallback(() => setGateNonce(null), []);
-  const showGate = useCallback(() => setGateNonce(Date.now()), []);
   const onComposingChange = useCallback((open: boolean) => setComposing(open), []);
   editingRef.current = editing;
 
@@ -565,7 +554,6 @@ export function MainScreen() {
     if (editTapBlocked() || renamePending()) return;
     const { cards: liveCards, currentCardIndex: index } = useAppStore.getState();
     if (!liveCards[index] || isEmptyPortfolioShell(liveCards[index])) {
-      if (needsAccount) showGate();
       return;
     }
     const cardId = useAppStore.getState().cards[useAppStore.getState().currentCardIndex]?.id;
@@ -575,7 +563,7 @@ export function MainScreen() {
     setOpenItemId(null);
     setEditing(true);
     if (cardId) rememberEdit(cardId);
-  }, [needsAccount, noteEditName, rememberEdit, renamePending, showGate]);
+  }, [noteEditName, rememberEdit, renamePending]);
   const onEditCard = useCallback((cardId: string) => {
     const index = useAppStore.getState().cards.findIndex((entry) => entry.id === cardId);
     if (index >= 0) {
@@ -588,10 +576,6 @@ export function MainScreen() {
     if (editTapBlocked() || renamePending()) return;
     const { cards: liveCards, contactItems: liveItems } = useAppStore.getState();
     const index = liveCards.findIndex((card) => card.id === cardId);
-    if (needsAccount && index < 0) {
-      showGate();
-      return;
-    }
     if (index < 0) return;
     if (index === 0) markEmptyFillHintSeen();
     noteEditName(cardId);
@@ -608,7 +592,7 @@ export function MainScreen() {
       setEditing(true);
     });
     rememberEdit(cardId);
-  }, [markEmptyFillHintSeen, needsAccount, noteEditName, rememberEdit, renamePending, setCurrentCardIndex, showGate]);
+  }, [markEmptyFillHintSeen, noteEditName, rememberEdit, renamePending, setCurrentCardIndex]);
   const onActiveIndexChange = useCallback((index: number) => {
     setBrowseIndex(index);
     if (index < useAppStore.getState().cards.length) setCurrentCardIndex(index);
@@ -722,10 +706,10 @@ export function MainScreen() {
       {passAddHint ? <SkyHint text={PASS_ADD_HINT} onDone={markPassAddHintSeen} /> : null}
 
       {cardReady && shownHasBody ? (
-        <InstallHint paused={editing || composing || passAddHint || gateNonce !== null} />
+        <InstallHint paused={editing || composing || passAddHint} />
       ) : null}
       <BrowserHandoff
-        paused={editing || composing || passAddHint || gateNonce !== null}
+        paused={editing || composing || passAddHint}
         registered={account?.registered === true}
       />
 
@@ -742,7 +726,6 @@ export function MainScreen() {
         />
       ) : null}
 
-      {gateNonce !== null ? <GateNotice nonce={gateNonce} onDone={clearGate} /> : null}
 
       <UploadNotice />
       {photoMissed ? <SkyToast text={photoMissed} onDone={clearPhotoMissed} /> : null}
@@ -772,7 +755,6 @@ export function MainScreen() {
             openItemId={openItemId}
             openAddRef={openAddRef}
             onComposingChange={onComposingChange}
-            needsAccount={needsAccount}
             shareFootnote={(card) => {
               if (composing) return null;
               const pass = passes.get(card.id);
@@ -781,7 +763,6 @@ export function MainScreen() {
                   <EventPassFooter
                     ended={pass.ended}
                     payPending={pass.payPending}
-                    deleteAt={eventPass.deleteAt}
                     needsEmail={eventPass.needsEmail}
                     pendingEmail={eventPass.pendingEmail}
                   />
@@ -790,7 +771,6 @@ export function MainScreen() {
               return null;
             }}
             addNextFor={(card) => (passes.has(card.id) ? () => addToPass(card.id) : undefined)}
-            onTrialSlot={showGate}
             onFill={onFill}
             onEdit={onEditCard}
             onActiveIndexChange={onActiveIndexChange}
@@ -834,29 +814,4 @@ function DeleteSlot({
   });
   if (!card) return null;
   return <PortfolioDeleteDialog card={card} open={open} onOpenChange={onOpenChange} onKept={onKept} />;
-}
-
-function GateNotice({ nonce, onDone }: { nonce: number; onDone: () => void }) {
-  const [fading, setFading] = useState(false);
-
-  useEffect(() => {
-    setFading(false);
-    const fade = window.setTimeout(() => setFading(true), 4000);
-    const done = window.setTimeout(onDone, 5500);
-    return () => {
-      window.clearTimeout(fade);
-      window.clearTimeout(done);
-    };
-  }, [nonce, onDone]);
-
-  return (
-    <Link
-      href="/register"
-      className="absolute top-1/2 left-1/2 z-40 max-w-[280px] -translate-x-1/2 -translate-y-1/2 bg-sky px-5 py-4 text-center t-body text-[var(--ink)] transition-opacity duration-[1500ms] ease-out"
-      style={{ opacity: fading ? 0 : 1 }}
-    >
-      <span className="underline">Register</span>
-      {" to get full access."}
-    </Link>
-  );
 }

@@ -1,29 +1,23 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { AuthModeToggle } from "@/shared/components/auth-mode-toggle";
 import { BackButton } from "@/shared/components/back-button";
 import { SectionNumber } from "@/shared/components/section-number";
 import { SOCIAL_SIGNIN, SocialSignInRows } from "@/shared/components/social-sign-in-rows";
-import { ScreenHeader } from "@/shared/components/screen-header";
-import { Rule } from "@/shared/components/rule";
-import { Zone } from "@/shared/components/zone";
 import { HEADER_ROW_PX, VALUE_AXIS_PX } from "@/shared/layout/axes";
 import { SCREEN_TOP_AXIS_PX } from "@main/layout";
 import { questionnaireHref } from "@/app/create/door";
-import { Checkbox } from "@/shared/components/ui/checkbox";
 import { createBrowserSupabaseClient } from "@/shared/lib/supabase/browser";
 import { useSessionBootstrap } from "@/shared/hooks/use-session-bootstrap";
 import { clearFillPlace, clearSignInEmail, readSignInEmail, writeSignInEmail } from "@/shared/lib/fill-place";
 import { track } from "@/shared/lib/funnel";
 import { markRegisteredDevice, rememberAccountEmail, rememberedEmail } from "@/shared/lib/registered-device";
-import { clearRegistrationRequired, ignoreNextSignedOut } from "@/shared/lib/session-bootstrap";
+import { clearRegistrationRequired } from "@/shared/lib/session-bootstrap";
 import { dropPendingItemUpserts } from "@/shared/services/card-items-sync";
 import { dropPendingCardUpserts, forgetLibraryOwner, hydrateCardsFromServer } from "@/shared/services/card-sync";
-import { recordConsent } from "@/shared/services/consent-client";
 import { dropPendingNotes } from "@/shared/services/notes-sync";
 import { isEventInvitePath, isEventJoinPath, isEventTeamPath } from "@/shared/event/lookup";
 import { useAppStore } from "@/shared/store/app-store";
@@ -33,10 +27,6 @@ function afterAuthPath(next: string | null) {
   if (next && next.startsWith("/save/") && !next.includes("//") && !next.includes("\\")) return next;
   if (next && (isEventJoinPath(next) || isEventTeamPath(next) || isEventInvitePath(next))) return next;
   return "/main";
-}
-
-function keepsNext(path: string) {
-  return path.startsWith("/save/") || isEventJoinPath(path) || isEventTeamPath(path) || isEventInvitePath(path);
 }
 
 function rememberLocal() {
@@ -59,7 +49,7 @@ function clearLocal() {
   });
 }
 
-/** Password sign-in clears the trial first and puts it back if the password is wrong. */
+/** Password sign-in clears the local library first and puts it back if the password is wrong. */
 async function enterExistingAccount(signIn: () => Promise<string | null>) {
   dropPendingCardUpserts();
   dropPendingItemUpserts();
@@ -88,12 +78,6 @@ function subscribeSignInEmail() {
   return () => {};
 }
 
-const LINK_LINE = {
-  textDecoration: "underline",
-  textDecorationColor: "rgba(17,17,17,0.45)",
-  textDecorationThickness: "0.5px",
-  textUnderlineOffset: "3px",
-} as const;
 /** Field inside a zone: no underline. The rule between zones is the only line. */
 const FIELD =
   "compass-input block w-full border-0 bg-transparent p-0 t-body text-[var(--ink)] caret-[var(--ink)] outline-none placeholder:text-[var(--placeholder)]";
@@ -101,8 +85,6 @@ const FIELD =
 const PRIMARY =
   "press border-0 bg-sky px-6 py-3 t-caps text-[var(--ink)] shadow-none disabled:text-[var(--grey)] [-webkit-tap-highlight-color:transparent]";
 const UNDERLINE = "underline decoration-[0.5px] underline-offset-[3px]";
-const PASSWORD_MIN = 8;
-const RESEND_WAIT_MS = 60_000;
 
 function Message({ text }: { text: string | null }) {
   if (!text) return null;
@@ -113,19 +95,9 @@ function Message({ text }: { text: string | null }) {
   );
 }
 
-function signInHref(nextPath: string, error?: string) {
-  const query = new URLSearchParams();
-  query.set("signin", "1");
-  if (keepsNext(nextPath)) query.set("next", nextPath);
-  if (error) query.set("error", error);
-  return `/register?${query.toString()}`;
-}
-
 export function RegisterScreen() {
   const router = useRouter();
   const params = useSearchParams();
-  const signinOnly = params.get("signin") === "1";
-  const [accepted, setAccepted] = useState(false);
   const emailed = params.get("email")?.trim() ?? "";
   const storedEmail = useSyncExternalStore(subscribeDevice, rememberedEmail, () => "");
   const draftedEmail = useSyncExternalStore(subscribeSignInEmail, readSignInEmail, () => null);
@@ -137,22 +109,14 @@ export function RegisterScreen() {
     setEmailLink(emailed);
     if (emailed) setEmail(emailed);
   }
-  const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
-  const [signupPassword, setSignupPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(
     params.get("expired") === "1" ? "Session expired. Sign in." : params.get("error"),
   );
-  const [codeSent, setCodeSent] = useState(false);
-  const [resendAt, setResendAt] = useState(0);
-  const [dimConsent, setDimConsent] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
-  const codeRef = useRef<HTMLInputElement>(null);
-  const consentSaved = useRef(false);
-  const blinkTimers = useRef<number[]>([]);
 
   const nextPath = afterAuthPath(params.get("next"));
   const sessionExpired = params.get("expired") === "1";
@@ -160,7 +124,7 @@ export function RegisterScreen() {
   const sessionReady = useSessionBootstrap();
 
   useEffect(() => {
-    if (!signinOnly || sessionExpired || !sessionReady) return;
+    if (sessionExpired || !sessionReady) return;
     let cancelled = false;
     // The page load already checked the session once. Reading it here does not
     // refresh the token a second time.
@@ -175,7 +139,7 @@ export function RegisterScreen() {
     return () => {
       cancelled = true;
     };
-  }, [signinOnly, sessionExpired, sessionReady, nextRaw, router]);
+  }, [sessionExpired, sessionReady, nextRaw, router]);
 
   useEffect(() => {
     if (!emailed) return;
@@ -184,129 +148,11 @@ export function RegisterScreen() {
   }, [emailed]);
 
   useEffect(() => {
-    if (!resendAt) return;
-    const wait = resendAt - Date.now();
-    if (wait <= 0) return;
-    const id = window.setTimeout(() => setResendAt(0), wait);
-    return () => window.clearTimeout(id);
-  }, [resendAt]);
-
-  useEffect(() => {
-    if (!signinOnly) return;
     if (!emailed && draftedEmail !== null) emailRef.current?.focus();
     else if (emailed || storedEmail) passwordRef.current?.focus();
     else emailRef.current?.focus();
     track("signin_view");
-  }, [signinOnly, emailed, draftedEmail, storedEmail]);
-
-  const blinkConsent = () => {
-    blinkTimers.current.forEach((id) => window.clearTimeout(id));
-    const frames = [true, false, true, false];
-    blinkTimers.current = frames.map((dim, index) =>
-      window.setTimeout(() => setDimConsent(dim), index * 150),
-    );
-  };
-
-  useEffect(() => {
-    return () => blinkTimers.current.forEach((id) => window.clearTimeout(id));
-  }, []);
-
-  const ensureConsent = async () => {
-    if (consentSaved.current) return;
-    await recordConsent("register");
-    consentSaved.current = true;
-  };
-
-  const agree = (on: boolean) => {
-    setAccepted(on);
-    if (!on) return;
-    void ensureConsent().catch((error) => {
-      setMessage(error instanceof Error ? error.message : "Could not save agreement");
-    });
-  };
-
-  const gate = () => {
-    if (accepted) return true;
-    blinkConsent();
-    return false;
-  };
-
-  const submitEmail = async () => {
-    if (!gate() || busy) return;
-    setBusy(true);
-    setMessage(null);
-    try {
-      await ensureConsent();
-      const response = await fetch("/api/auth/email/start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
-      const body = (await response.json()) as { mode?: string; hasCard?: boolean; error?: string };
-      if (!response.ok) {
-        setMessage(body.error ?? "Could not continue");
-        return;
-      }
-      if (body.mode === "done") {
-        router.replace(nextPath);
-        return;
-      }
-      if (body.mode === "login") {
-        router.push(signInHref(nextPath, "This email already has an account."));
-        return;
-      }
-      setCodeSent(true);
-      setResendAt(Date.now() + RESEND_WAIT_MS);
-      window.setTimeout(() => codeRef.current?.focus(), 0);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not continue");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const submitCode = async () => {
-    if (busy) return;
-    setBusy(true);
-    setMessage(null);
-    try {
-      const response = await fetch("/api/auth/email/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, code, password: signupPassword }),
-      });
-      const body = (await response.json()) as { mode?: string; hasCard?: boolean; error?: string };
-      if (!response.ok) {
-        setMessage(body.error ?? "Could not check the code");
-        return;
-      }
-      if (body.mode === "login") {
-        router.push(signInHref(nextPath, "This email already has an account."));
-        return;
-      }
-      const supabase = createBrowserSupabaseClient();
-      ignoreNextSignedOut();
-      await supabase.auth.signOut({ scope: "local" });
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password: signupPassword,
-      });
-      if (error || !data.session) {
-        router.push(signInHref(nextPath, "Confirmed. Sign in with your email and password."));
-        return;
-      }
-      markRegisteredDevice();
-      clearFillPlace();
-      clearSignInEmail();
-      rememberAccountEmail(email);
-      clearRegistrationRequired();
-      router.replace(nextPath);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not check the code");
-    } finally {
-      setBusy(false);
-    }
-  };
+  }, [emailed, draftedEmail, storedEmail]);
 
   const submitPassword = async () => {
     if (busy) return;
@@ -340,12 +186,12 @@ export function RegisterScreen() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: signInEmail.trim() }),
       });
-      const body = (await response.json()) as { error?: string };
+      const body = (await response.json()) as { error?: string; ok?: boolean };
       if (!response.ok) {
         setMessage(body.error ?? "Could not send the link");
         return;
       }
-      setMessage("If this email has an account, a reset link is on its way.");
+      setMessage("Check your email for a reset link.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not send the link");
     } finally {
@@ -353,119 +199,21 @@ export function RegisterScreen() {
     }
   };
 
-  if (signinOnly) {
-    return (
-      <main className="compass-main h-dvh overflow-y-auto bg-white px-[var(--gutter)] pb-[max(2.5rem,env(safe-area-inset-bottom))] text-[#111]">
-        <BackButton fallbackHref="/" onBack={() => router.replace("/")} />
-        <AuthModeToggle
-          mode="in"
-          signUpHref={questionnaireHref(params.get("next"), params.get("email"))}
-          signInHref="/register?signin=1"
-        />
-        <div
-          aria-hidden
-          className="mb-[12px] shrink-0"
-          style={{
-            height: `calc(env(safe-area-inset-top) + ${SCREEN_TOP_AXIS_PX}px + ${HEADER_ROW_PX / 2}px + 16px + ${HEADER_ROW_PX}px)`,
-          }}
-        />
-        {SOCIAL_SIGNIN ? (
-          <section className="grid grid-cols-[86px_minmax(0,1fr)] items-start gap-x-[14px] border-b border-[var(--rule)] py-[18px]">
-            <div className="min-w-0">
-              <SectionNumber value="01" />
-              <span className="mt-[6px] block t-label text-[var(--grey)]">With</span>
-            </div>
-            <div className="min-w-0">
-              <SocialSignInRows from="signin" next={params.get("next")} />
-            </div>
-          </section>
-        ) : null}
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submitPassword();
-          }}
-        >
-          <section
-            className="grid grid-cols-[86px_minmax(0,1fr)] items-start gap-x-[14px] py-[18px]"
-          >
-            <div className="min-w-0">
-              <SectionNumber value={SOCIAL_SIGNIN ? "02" : "01"} />
-              <span className="mt-[6px] block t-label text-[var(--grey)]">Email</span>
-            </div>
-            <div className="min-w-0">
-              <div className="border-b border-[var(--rule)] pb-[3px]">
-                <input
-                  id="signin-email"
-                  ref={emailRef}
-                  type="email"
-                  autoCapitalize="none"
-                  autoComplete="username"
-                  name="username"
-                  aria-label="Email"
-                  placeholder="name@mail.com"
-                  value={signInEmail}
-                  onChange={(event) => {
-                    setEmailEdited(true);
-                    setEmail(event.target.value);
-                    writeSignInEmail(event.target.value);
-                  }}
-                  className={FIELD}
-                />
-              </div>
-              <span className="mt-[14px] flex min-w-0 items-center gap-2 border-b border-[var(--rule)] pb-[3px]">
-                <input
-                  id="signin-password"
-                  ref={passwordRef}
-                  type={passwordVisible ? "text" : "password"}
-                  autoCapitalize="none"
-                  autoComplete="current-password"
-                  name="password"
-                  aria-label="Password"
-                  placeholder="Password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  className={FIELD}
-                />
-                <button
-                  type="button"
-                  aria-label={passwordVisible ? "Hide password" : "Show password"}
-                  className="shrink-0 border-0 bg-transparent p-0 text-[var(--ink)]"
-                  onClick={() => setPasswordVisible((current) => !current)}
-                >
-                  {passwordVisible ? <Eye className="size-4" strokeWidth={1.5} /> : <EyeOff className="size-4" strokeWidth={1.5} />}
-                </button>
-              </span>
-              <p className="mt-2 t-meta text-[var(--grey)]">
-                Use the password you set. If you forgot it, reset it below.
-              </p>
-              <button type="submit" disabled={busy} className={`${PRIMARY} mt-[18px] w-full`}>
-                Sign in
-              </button>
-              <p className="mt-4 t-meta text-[var(--ink)]">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void forgotPassword()}
-                  className={`${UNDERLINE} disabled:text-[var(--grey)]`}
-                  style={{ textDecorationColor: "rgba(17,17,17,0.4)" }}
-                >
-                  Forgot password
-                </button>
-              </p>
-            </div>
-          </section>
-        </form>
-        <Message text={message} />
-      </main>
-    );
-  }
-
-  const signupBlocked = email.trim() === "" || signupPassword.trim().length < PASSWORD_MIN || !accepted;
-
   return (
     <main className="compass-main h-dvh overflow-y-auto bg-white px-[var(--gutter)] pb-[max(2.5rem,env(safe-area-inset-bottom))] text-[#111]">
-      <ScreenHeader title="Sign up" fallbackHref="/" />
+      <BackButton fallbackHref="/" onBack={() => router.replace("/")} />
+      <AuthModeToggle
+        mode="in"
+        signUpHref={questionnaireHref(params.get("next"), params.get("email"))}
+        signInHref="/register?signin=1"
+      />
+      <div
+        aria-hidden
+        className="mb-[12px] shrink-0"
+        style={{
+          height: `calc(env(safe-area-inset-top) + ${SCREEN_TOP_AXIS_PX}px + ${HEADER_ROW_PX / 2}px + 16px + ${HEADER_ROW_PX}px)`,
+        }}
+      />
       {SOCIAL_SIGNIN ? (
         <section className="grid grid-cols-[86px_minmax(0,1fr)] items-start gap-x-[14px] border-b border-[var(--rule)] py-[18px]">
           <div className="min-w-0">
@@ -473,15 +221,14 @@ export function RegisterScreen() {
             <span className="mt-[6px] block t-label text-[var(--grey)]">With</span>
           </div>
           <div className="min-w-0">
-            <SocialSignInRows from="create" next={params.get("next")} />
+            <SocialSignInRows from="signin" next={params.get("next")} />
           </div>
         </section>
       ) : null}
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (codeSent) void submitCode();
-          else void submitEmail();
+          void submitPassword();
         }}
       >
         <section className="grid grid-cols-[86px_minmax(0,1fr)] items-start gap-x-[14px] py-[18px]">
@@ -492,28 +239,35 @@ export function RegisterScreen() {
           <div className="min-w-0">
             <div className="border-b border-[var(--rule)] pb-[3px]">
               <input
-                id="register-email-field"
+                id="signin-email"
                 ref={emailRef}
                 type="email"
                 autoCapitalize="none"
-                autoComplete="email"
+                autoComplete="username"
+                name="username"
                 aria-label="Email"
                 placeholder="name@mail.com"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
+                value={signInEmail}
+                onChange={(event) => {
+                  setEmailEdited(true);
+                  setEmail(event.target.value);
+                  writeSignInEmail(event.target.value);
+                }}
                 className={FIELD}
               />
             </div>
             <span className="mt-[14px] flex min-w-0 items-center gap-2 border-b border-[var(--rule)] pb-[3px]">
               <input
+                id="signin-password"
+                ref={passwordRef}
                 type={passwordVisible ? "text" : "password"}
                 autoCapitalize="none"
-                autoComplete="new-password"
-                name="new-password"
+                autoComplete="current-password"
+                name="password"
                 aria-label="Password"
                 placeholder="Password"
-                value={signupPassword}
-                onChange={(event) => setSignupPassword(event.target.value)}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
                 className={FIELD}
               />
               <button
@@ -525,74 +279,26 @@ export function RegisterScreen() {
                 {passwordVisible ? <Eye className="size-4" strokeWidth={1.5} /> : <EyeOff className="size-4" strokeWidth={1.5} />}
               </button>
             </span>
-            {codeSent ? (
-              <div className="mt-[14px] border-b border-[var(--rule)] pb-[3px]">
-                <input
-                  id="register-code-field"
-                  ref={codeRef}
-                  inputMode="text"
-                  autoCapitalize="characters"
-                  autoComplete="one-time-code"
-                  aria-label="Code"
-                  placeholder="Code from email"
-                  value={code}
-                  onChange={(event) => setCode(event.target.value)}
-                  className={FIELD}
-                />
-              </div>
-            ) : null}
             <p className="mt-2 t-meta text-[var(--grey)]">
-              {codeSent ? `Sent to ${email.trim()}.` : "Minimum 8 characters."}
+              Use the password you set. If you forgot it, reset it below.
             </p>
-          </div>
-          <div className={dimConsent ? "mt-[18px] opacity-20" : "mt-[18px] opacity-100"} style={{ transition: "opacity 150ms linear" }}>
-            <Checkbox
-              id="register-consent"
-              checked={accepted}
-              onCheckedChange={(value) => agree(value === true)}
-              aria-label="I agree to the Terms & Conditions and Privacy Policy."
-              className="mt-px block size-5 shrink-0 rounded-none border-0 p-0 leading-none focus-visible:outline-none"
-              style={{ backgroundColor: "var(--sky)" }}
-            />
-          </div>
-          <div className="mt-[18px] min-w-0">
-            <p
-              className="t-meta text-[#555]"
-              onClick={(event) => {
-                if ((event.target as HTMLElement).closest("a")) return;
-                agree(!accepted);
-              }}
-            >
-              I agree to the <Link href="/terms" style={LINK_LINE}>Terms & Conditions</Link> and{" "}
-              <Link href="/privacy" style={LINK_LINE}>Privacy Policy</Link>.
-            </p>
-            <button
-              type="submit"
-              disabled={busy || signupBlocked || (codeSent && code.trim() === "")}
-              className={`${PRIMARY} mt-[18px] w-full`}
-            >
-              {codeSent ? "Confirm" : "Sign up"}
+            <button type="submit" disabled={busy} className={`${PRIMARY} mt-[18px] w-full`}>
+              Sign in
             </button>
-            {codeSent ? (
+            <p className="mt-4 t-meta text-[var(--ink)]">
               <button
                 type="button"
-                disabled={busy || resendAt > Date.now()}
-                onClick={() => void submitEmail()}
-                className={`press mt-6 block t-meta text-[var(--ink)] ${UNDERLINE} disabled:text-[var(--grey)] [-webkit-tap-highlight-color:transparent]`}
+                disabled={busy}
+                onClick={() => void forgotPassword()}
+                className={`${UNDERLINE} disabled:text-[var(--grey)]`}
                 style={{ textDecorationColor: "rgba(17,17,17,0.4)" }}
               >
-                Resend code
+                Forgot password
               </button>
-            ) : null}
+            </p>
           </div>
         </section>
       </form>
-      <Rule />
-      <Zone label="Account">
-        <Link href={signInHref(nextPath)} className="t-caps text-[var(--ink)]">
-          Sign in
-        </Link>
-      </Zone>
       <Message text={message} />
     </main>
   );

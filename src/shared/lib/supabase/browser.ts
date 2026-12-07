@@ -10,7 +10,7 @@ export function isCameraCardPath(path: string) {
   return isPublicCardPath(path);
 }
 
-/** One browser client for the whole app. A new instance would drop the anonymous session. */
+/** One browser client for the whole app. A new instance would drop the current session. */
 export function createBrowserSupabaseClient() {
   if (browserClient) return browserClient;
 

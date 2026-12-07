@@ -99,15 +99,11 @@ function readFile(file: File) {
  */
 export function AddPortfolioSlide({
   portfolioLimit,
-  locked,
-  onBlocked,
   onShow,
   active = false,
   frameTopPx = 0,
 }: {
   portfolioLimit: number | null;
-  locked?: boolean;
-  onBlocked?: () => void;
   /** Bring the add slide back into view after a failed save. */
   onShow: (index: number) => void;
   /** The slide just became the one on screen. */
@@ -182,10 +178,6 @@ export function AddPortfolioSlide({
   }, [formOpen]);
 
   const create = async () => {
-    if (locked) {
-      onBlocked?.();
-      return;
-    }
     if (busy || creating.current) return;
     const active = document.activeElement;
     const zones = zonesRef.current;
@@ -365,10 +357,6 @@ export function AddPortfolioSlide({
           <PhotoSlotPicker
             photo={photo?.dataUrl ?? null}
             onPhotoChange={(dataUrl, file) => {
-              if (locked) {
-                onBlocked?.();
-                return;
-              }
               const next = dataUrl && file ? { file, dataUrl } : null;
               setPhoto(next);
               rememberAddDraft({ photo: next });
@@ -384,17 +372,11 @@ export function AddPortfolioSlide({
           live
           marked={nameMarked && !name.trim()}
           onChange={(next) => {
-            if (locked) {
-              onBlocked?.();
-              return;
-            }
             setNameMarked(false);
             setName(next);
             rememberAddDraft({ name: next });
           }}
-          onTouch={() => {
-            if (locked) onBlocked?.();
-          }}
+          onTouch={() => {}}
         />
       </div>
       <EntryZones

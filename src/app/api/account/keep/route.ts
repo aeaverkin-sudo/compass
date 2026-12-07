@@ -14,7 +14,7 @@ function noStore(body: unknown, status = 200) {
 export async function POST() {
   const user = await sessionUser();
   if (!user) return noStore({ error: "Sign in first." }, 401);
-  if (user.is_anonymous || !user.email || !user.email_confirmed_at) return noStore({ next: "/register" });
+  if (user.is_anonymous || !user.email || !user.email_confirmed_at) return noStore({ next: "/create" });
 
   try {
     if ((await readAccountStatus(user.id)).registered) return noStore({ kept: true });

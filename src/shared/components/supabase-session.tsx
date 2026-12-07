@@ -108,32 +108,23 @@ function sendRegisteredDeviceToSignIn() {
   window.location.replace(outsidePath({ expired: true }));
 }
 
-/** The stored user is gone. A fresh trial must not be treated as a lost login. */
-async function startFreshAnonymous(supabase: SupabaseClient) {
+/** The stored user is gone. Clear the cookie; do not open a guest session. */
+async function clearDeadSession(supabase: SupabaseClient) {
   clearRegisteredDevice();
   clearRegistrationRequired();
   ignoreNextSignedOut();
   await supabase.auth.signOut({ scope: "local" });
   clearStoredAuthTokens();
-  await openAnonymous(supabase);
+  noteRegisteredSession(false);
+  void hydrateCardsFromServer();
 }
 
-async function openAnonymous(supabase: SupabaseClient) {
-  const { data, error } = await supabase.auth.signInAnonymously();
-  if (error || !data.user) {
-    console.error("[supabase] anonymous sign-in failed", error?.message ?? "no user");
-    void hydrateCardsFromServer();
-    return;
-  }
-  acceptUser(data.user);
-}
-
-/** A card opened by the phone camera. The Safari or Chrome tab already holds the login. This page must not refresh it, sign it out, or replace it with a trial. */
+/** A card opened by the phone camera. The Safari or Chrome tab already holds the login. This page must not refresh it or sign it out. */
 function isCameraCard(path: string) {
   return isCameraCardPath(path);
 }
 
-/** Opens an anonymous Supabase session on a new device. Renders nothing. */
+/** Checks the Supabase session once. Renders nothing. Does not open a guest session. */
 export function SupabaseSession() {
   const pathname = usePathname();
   const stopSession = useRef<(() => void) | null>(null);
@@ -192,7 +183,7 @@ export function SupabaseSession() {
         if (isDeadAuthSession(existingError)) {
           console.info("[supabase] dead session");
           googleAnswer = false;
-          await startFreshAnonymous(supabase);
+          await clearDeadSession(supabase);
           return;
         }
         if (existing.user) {
@@ -228,7 +219,8 @@ export function SupabaseSession() {
         }
 
         googleAnswer = false;
-        await openAnonymous(supabase);
+        noteRegisteredSession(false);
+        void hydrateCardsFromServer();
       } finally {
         if (googleAnswer !== null) settleGoogleReturn(googleAnswer);
         settleSessionCheck(reached ? "done" : "unreachable");

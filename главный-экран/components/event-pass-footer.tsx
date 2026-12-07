@@ -4,7 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { KeepProfileButton } from "@/shared/components/keep-profile-button";
 import { TapButton } from "@/shared/components/tap-button";
-import { deletionLine } from "@/shared/lib/deletion-date";
 import { createBrowserSupabaseClient } from "@/shared/lib/supabase/browser";
 import { openWalletPass } from "@/shared/lib/wallet-client";
 import { useAppStore } from "@/shared/store/app-store";
@@ -88,28 +87,21 @@ function AddEmail({ pendingEmail }: { pendingEmail: string | null }) {
 export function EventPassFooter({
   ended,
   payPending,
-  deleteAt,
   needsEmail,
   pendingEmail,
 }: {
   ended: boolean;
   payPending: boolean;
-  deleteAt: string | null;
   needsEmail: boolean;
   pendingEmail: string | null;
 }) {
-  const deletion = deletionLine(deleteAt);
-
   return (
     <div className="flex flex-col items-center">
       {needsEmail || pendingEmail ? <AddEmail pendingEmail={pendingEmail} /> : null}
       {ended ? (
-        <>
-          {deletion ? <p className="mt-6 mb-0 max-w-[260px] text-center t-meta text-[var(--grey)]">{deletion}</p> : null}
-          <div className="mt-3">
-            <KeepProfileButton />
-          </div>
-        </>
+        <div className="mt-6">
+          <KeepProfileButton />
+        </div>
       ) : (
         <>
           {payPending ? (

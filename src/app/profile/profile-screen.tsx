@@ -19,7 +19,6 @@ import { useAccountRead } from "@/shared/hooks/use-account-status";
 import { cardPhotoSrc } from "@/shared/services/card-photo";
 import { photoSlotLookClass } from "@/shared/lib/photo-look";
 import { APP_VERSION, SUPPORT_EMAIL } from "@/shared/lib/app-info";
-import { deletionLine } from "@/shared/lib/deletion-date";
 import { ignoreNextSignedOut, noteSignedOutByHand } from "@/shared/lib/session-bootstrap";
 import { forgetAccountEmail } from "@/shared/lib/registered-device";
 import { createBrowserSupabaseClient } from "@/shared/lib/supabase/browser";
@@ -426,9 +425,6 @@ export function ProfileScreen() {
           <p className={ZONE_VALUE}>
             {eventPass.passes[0] ? `Event pass · ${eventPass.passes[0].eventName}` : "Event pass"}
           </p>
-          {deletionLine(eventPass.deleteAt) ? (
-            <p className="mt-2 mb-0 t-meta text-[var(--ink)]">{deletionLine(eventPass.deleteAt)}</p>
-          ) : null}
           <KeepProfileButton className="mt-6" />
           {eventPass.keepByTap ? <p className="mt-2 mb-0 t-meta text-[var(--grey)]">Free. One tap — no password.</p> : null}
         </Zone>

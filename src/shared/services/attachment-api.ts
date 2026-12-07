@@ -41,10 +41,11 @@ export function storagePath(ownerId: string, cardId: string | null, attachmentId
   return `${ownerId}/${folder}/${attachmentId}`;
 }
 
-/** Who is signed in, including a trial. Reading the access token does not rotate the refresh token. */
+/** Who is signed in with a real account. Guest sessions are refused. Reading the access token does not rotate the refresh token. */
 export async function requireOwnerId(): Promise<{ ok: true; id: string } | ApiFail> {
   const user = await sessionUser();
   if (!user) return fail(401, "Unauthorized");
+  if (user.is_anonymous) return fail(401, "Sign in");
   return { ok: true, id: user.id };
 }
 
