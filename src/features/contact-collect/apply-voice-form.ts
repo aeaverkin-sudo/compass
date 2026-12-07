@@ -149,20 +149,51 @@ function hasCyrillic(value: string) {
   return /[а-яёіїєґ]/i.test(value);
 }
 
-/** A dictated Cyrillic name becomes Latin words. A name already in Latin stays. */
+/**
+ * A dictated Cyrillic name becomes Latin words. Letters already in Latin,
+ * including their case, stay. `Анна McDonald` → `Anna McDonald`.
+ */
 export function latinVoiceName(value: string) {
   if (!hasCyrillic(value)) return value;
-  const mapped = [...value]
-    .map((char) => {
-      const letter = CYRILLIC[char.toLowerCase()];
-      return letter === undefined ? char : letter;
-    })
-    .join("");
-  return mapped.replace(/[A-Za-z]+/g, (word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase());
+  let out = "";
+  let wordStart = true;
+  for (const char of value) {
+    if (/[\s-]/.test(char)) {
+      out += char;
+      wordStart = true;
+      continue;
+    }
+    const mapped = CYRILLIC[char.toLowerCase()];
+    if (mapped === undefined) {
+      out += char;
+      wordStart = false;
+      continue;
+    }
+    if (!mapped) continue;
+    out += wordStart ? mapped.charAt(0).toUpperCase() + mapped.slice(1) : mapped;
+    wordStart = false;
+  }
+  return out.replace(/\s+/g, " ").trim();
 }
 
 function nameKey(value: string) {
   return latinVoiceName(value).replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+const NAME_CUE = /имя|латини|latin|зовут|\bname\b/i;
+
+/** True when this recording names or corrects the person, not when the model only echoes the form. */
+export function speakerSaidName(transcript: string, proposed: string): boolean {
+  const said = transcript.trim();
+  const next = proposed.trim();
+  if (!said || !next) return false;
+  const saidKey = nameKey(said);
+  const words = next
+    .split(/[\s-]+/)
+    .map((word) => nameKey(word))
+    .filter((word) => word.length >= 2);
+  if (words.some((word) => saidKey.includes(word))) return true;
+  return NAME_CUE.test(said);
 }
 
 function markedUnclear(unclear: string[], ...aliases: string[]) {
@@ -329,7 +360,11 @@ function sameState(before: VoiceFormState, after: VoiceFormState) {
  * Compare the form before this recording with the model's full form.
  * A field left empty stays. A missing line stays. Flags are only added.
  */
-export function applyVoiceForm(before: VoiceFormState, reply: VoiceReply): { state: VoiceFormState; changed: boolean } {
+export function applyVoiceForm(
+  before: VoiceFormState,
+  reply: VoiceReply,
+  heard?: { nameHeard?: boolean },
+): { state: VoiceFormState; changed: boolean } {
   let displayName = before.displayName;
   let position = before.position;
   let company = before.company;
@@ -337,10 +372,10 @@ export function applyVoiceForm(before: VoiceFormState, reply: VoiceReply): { sta
   const lines = before.lines.map((line) => ({ id: line.id, value: line.value, flags: [...line.flags] }));
 
   const name = clip(reply.displayName, NAME_MAX);
-  if (name && !markedUnclear(reply.unclear, "name", "displayName", name)) {
+  const nameHeard = heard?.nameHeard !== false;
+  if (nameHeard && name && !markedUnclear(reply.unclear, "name", "displayName", name)) {
     const latin = latinVoiceName(name);
-    const beforeKey = nameKey(displayName);
-    if (!beforeKey || beforeKey !== nameKey(latin)) displayName = latin;
+    if (latin !== displayName) displayName = latin;
   }
   const role = clip(reply.position, POSITION_MAX);
   if (role && role !== position.trim() && !markedUnclear(reply.unclear, "position", "role", role)) position = role;

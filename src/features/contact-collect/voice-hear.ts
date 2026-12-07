@@ -15,16 +15,15 @@ export type HeardTranscript = {
   segments?: HeardSegment[];
 };
 
-/** The transcript when someone spoke. Null for silence, noise, or an empty read. */
+/** Speech segments only. A silent fragment is dropped even when another one spoke. */
 export function transcriptIfSpeech(payload: HeardTranscript): string | null {
-  const text = typeof payload.text === "string" ? payload.text.trim() : "";
-  if (!text) return null;
-  const segments = Array.isArray(payload.segments) ? payload.segments : null;
-  if (!segments || segments.length === 0) return text;
-  const spoke = segments.some((segment) => {
+  const segments = Array.isArray(payload.segments) ? payload.segments : [];
+  const parts: string[] = [];
+  for (const segment of segments) {
     const bit = typeof segment.text === "string" ? segment.text.trim() : "";
     const prob = typeof segment.no_speech_prob === "number" ? segment.no_speech_prob : 1;
-    return bit.length > 0 && prob < NO_SPEECH;
-  });
-  return spoke ? text : null;
+    if (bit && prob < NO_SPEECH) parts.push(bit);
+  }
+  const text = parts.join(" ").replace(/\s+/g, " ").trim();
+  return text || null;
 }

@@ -617,7 +617,7 @@ export function NewContactForm({
     applyPatch(patch);
   };
 
-  const applyVoice = (reply: VoiceReply) => {
+  const applyVoice = (reply: VoiceReply, nameHeard = true) => {
     const current = draftRef.current;
     const { state, changed } = applyVoiceForm(
       {
@@ -628,6 +628,7 @@ export function NewContactForm({
         lines: filledLines(),
       },
       reply,
+      { nameHeard },
     );
     if (!changed) return false;
     const displayName = clampNameLines(state.displayName);
@@ -683,6 +684,7 @@ export function NewContactForm({
         draft?: ContactReading;
         voice?: VoiceReply;
         words?: number;
+        nameHeard?: boolean;
       } | null;
       if (!response.ok || !payload) {
         setError(payload?.error || "Could not read that.");
@@ -693,7 +695,7 @@ export function NewContactForm({
           setError(payload.error || "Could not read that.");
           return;
         }
-        if (!applyVoice(payload.voice)) missHeard();
+        if (!applyVoice(payload.voice, payload.nameHeard !== false)) missHeard();
         if (typeof payload.words === "number") {
           const next = addVoiceWords(voiceWordsRef.current, payload.words);
           voiceWordsRef.current = next.total;

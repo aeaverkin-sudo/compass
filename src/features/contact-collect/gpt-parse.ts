@@ -1,6 +1,11 @@
 import "server-only";
 
-import { readVoiceReply, voiceResponseFormat, type VoiceReply } from "@/features/contact-collect/apply-voice-form";
+import {
+  readVoiceReply,
+  speakerSaidName,
+  voiceResponseFormat,
+  type VoiceReply,
+} from "@/features/contact-collect/apply-voice-form";
 import {
   contactReading,
   parseContactLocal,
@@ -62,7 +67,7 @@ export type ParseInput = {
 
 export type ParseResult =
   | { ok: true; draft: ContactReading; words?: number }
-  | { ok: true; voice: VoiceReply; words?: number }
+  | { ok: true; voice: VoiceReply; words?: number; nameHeard?: boolean }
   | { ok: false; status: number; error: string; available?: false };
 
 export function gptConfigured() {
@@ -153,7 +158,7 @@ async function chatVoice(form: VoiceForm | null, transcript: string): Promise<Pa
   if (isFailure(parsed)) return parsed;
   const voice = readVoiceReply(parsed, transcript);
   if (!voice) return { ok: false, status: 502, error: "Could not read that." };
-  return { ok: true, voice };
+  return { ok: true, voice, nameHeard: speakerSaidName(transcript, voice.displayName) };
 }
 
 async function transcribe(audio: NonNullable<ParseInput["audio"]>): Promise<string | ParseResult> {

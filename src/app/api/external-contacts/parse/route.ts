@@ -51,9 +51,11 @@ export async function POST(request: Request) {
         );
       }
       if ("voice" in result) {
-        return noStore(
-          typeof result.words === "number" ? { voice: result.voice, words: result.words } : { voice: result.voice },
-        );
+        return noStore({
+          voice: result.voice,
+          nameHeard: result.nameHeard === true,
+          ...(typeof result.words === "number" ? { words: result.words } : {}),
+        });
       }
       return noStore(
         typeof result.words === "number" ? { draft: result.draft, words: result.words } : { draft: result.draft },

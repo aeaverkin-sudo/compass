@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 
 register(new URL("./voice-reading.alias-hook.mjs", import.meta.url), pathToFileURL("./"));
 
-const { applyVoiceForm, readVoiceReply, voiceResponseFormat, voiceResponseSchema } = await import(
+const { applyVoiceForm, readVoiceReply, speakerSaidName, voiceResponseFormat, voiceResponseSchema } = await import(
   "./apply-voice-form.ts"
 );
 const { externalLineIsRed } = await import("./lines.ts");
@@ -278,25 +278,30 @@ test("a dictated Cyrillic name is stored in Latin, and a Latin spelling stays", 
   assert.equal(latin.state.displayName, "Sergey Petrov");
   const titled = applyVoiceForm(form(), reply({ displayName: "Lee Deok-young" }));
   assert.equal(titled.state.displayName, "Lee Deok-young");
+  const mixed = applyVoiceForm(form(), reply({ displayName: "Анна McDonald" }));
+  assert.equal(mixed.state.displayName, "Anna McDonald");
 });
 
-test("a phone-only reply keeps the name already on the form", () => {
+test("a spoken correction replaces the name, and a phone-only reply does not", () => {
   const before = form({
     displayName: "Сергей Петров",
     lines: [{ id: "phone-a", value: "+447700900123", flags: ["wa"] as ("wa" | "tg")[] }],
   });
-  const echoed = applyVoiceForm(
+  assert.equal(speakerSaidName("исправь имя на Sergey Petrov, латиницей", "Sergey Petrov"), true);
+  const corrected = applyVoiceForm(before, reply({ displayName: "Sergey Petrov" }), { nameHeard: true });
+  assert.equal(corrected.state.displayName, "Sergey Petrov");
+
+  assert.equal(speakerSaidName("добавь телефон +79258596333", "Sergei Petrov"), false);
+  const phoneOnly = applyVoiceForm(
     before,
     reply({
-      displayName: "Сергей Петров",
+      displayName: "Sergei Petrov",
       contacts: [{ lineId: null, kind: "phone", value: "+79258596333", flags: ["tg"] }],
     }),
+    { nameHeard: false },
   );
-  assert.equal(echoed.state.displayName, "Сергей Петров");
-  assert.equal(echoed.state.lines.some((line) => line.value === "+79258596333"), true);
-  const latinTwin = applyVoiceForm(before, reply({ displayName: "Sergey Petrov" }));
-  assert.equal(latinTwin.state.displayName, "Сергей Петров");
-  assert.equal(latinTwin.changed, false);
+  assert.equal(phoneOnly.state.displayName, "Сергей Петров");
+  assert.equal(phoneOnly.state.lines.some((line) => line.value === "+79258596333"), true);
 });
 
 test("an unclear company is not written, and a spoken title stays as said", () => {

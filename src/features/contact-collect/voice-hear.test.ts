@@ -22,6 +22,26 @@ test("silence and room noise with words are not speech", () => {
   assert.equal(transcriptIfSpeech({ text: "" }), null);
 });
 
+test("a mixed recording keeps only the spoken fragment", () => {
+  assert.equal(
+    transcriptIfSpeech({
+      text: "Сергей Петров MBC News",
+      segments: [
+        { text: " Сергей Петров", no_speech_prob: 0.17 },
+        { text: " MBC News", no_speech_prob: 0.95 },
+      ],
+    }),
+    "Сергей Петров",
+  );
+  assert.equal(
+    transcriptIfSpeech({
+      text: "MBC News",
+      segments: [],
+    }),
+    null,
+  );
+});
+
 test("a quietly spoken name is speech, including beside a silent segment", () => {
   assert.equal(
     transcriptIfSpeech({
