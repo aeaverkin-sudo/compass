@@ -7,7 +7,6 @@ import {
   TRANSFER_ASSETS_BUCKET,
 } from "@/shared/services/attachment-limits";
 import { NOTES_PENDING_MS } from "@/shared/services/notes-server";
-import { deleteOwnAccount } from "@/shared/services/account-delete";
 import {
   purgeExpiredGuestReceipts,
   receiptReferencedAttachmentIds,
@@ -17,8 +16,6 @@ import { purgeProductCounts } from "@/shared/services/product-stats-record";
 
 const HOUR_MS = 60 * 60 * 1000;
 
-/** Tapped in, never started the trial. */
-export const ABANDONED_ANON_MS = 48 * HOUR_MS;
 /** A just-uploaded file is not an orphan yet. */
 const ORPHAN_MIN_AGE_MS = 24 * HOUR_MS;
 
@@ -142,33 +139,6 @@ async function scrubOldGuests() {
     count += (scrubbed.data ?? []).length;
     const stamped = await admin.from("events").update({ guests_purged_at: new Date().toISOString() }).eq("id", event.id);
     if (stamped.error) console.error("[purge] guests stamp", event.id, stamped.error.message);
-  }
-  return count;
-}
-
-async function purgeUsers(filter: "anon") {
-  if (filter !== "anon") return 0;
-  const admin = createAdminSupabaseClient();
-  const now = Date.now();
-  const query = admin
-    .from("profiles")
-    .select("id")
-    .is("registered_at", null)
-    .is("draft_expires_at", null)
-    .lt("created_at", new Date(now - ABANDONED_ANON_MS).toISOString())
-    .order("created_at")
-    .limit(USER_BATCH);
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
-  let count = 0;
-  for (const row of data ?? []) {
-    const id = row.id as string;
-    try {
-      await deleteOwnAccount(id);
-      count += 1;
-    } catch (reason) {
-      console.error("[purge] account", id, reason);
-    }
   }
   return count;
 }
@@ -373,10 +343,10 @@ async function purgeExpiredCodes() {
   return count ?? 0;
 }
 
-/** Abandoned anonymous profiles, stale handoffs, and files nothing points at. */
+/** Stale handoffs and files nothing points at. Accounts go only through Delete account. */
 export async function runPurge(): Promise<PurgeReport> {
   const purgedTrials = 0;
-  const purgedAnon = await purgeUsers("anon");
+  const purgedAnon = 0;
   const expiredCodes = await purgeExpiredCodes();
   const staleTransfers = await purgeStaleTransfers();
   const orphanRows = await purgeOrphanRows();
