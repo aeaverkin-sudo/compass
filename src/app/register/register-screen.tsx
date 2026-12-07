@@ -7,7 +7,7 @@ import { AuthModeToggle } from "@/shared/components/auth-mode-toggle";
 import { BackButton } from "@/shared/components/back-button";
 import { SectionNumber } from "@/shared/components/section-number";
 import { SOCIAL_SIGNIN, SocialSignInRows } from "@/shared/components/social-sign-in-rows";
-import { HEADER_ROW_PX } from "@/shared/layout/axes";
+import { HEADER_ROW_PX, VALUE_AXIS_PX } from "@/shared/layout/axes";
 import { SCREEN_TOP_AXIS_PX } from "@main/layout";
 import { questionnaireHref } from "@/app/create/door";
 import { createBrowserSupabaseClient } from "@/shared/lib/supabase/browser";
@@ -78,12 +78,22 @@ function subscribeSignInEmail() {
   return () => {};
 }
 
+/** Field inside a zone: no underline. The rule between zones is the only line. */
+const FIELD =
+  "compass-input block w-full border-0 bg-transparent p-0 t-body text-[var(--ink)] caret-[var(--ink)] outline-none placeholder:text-[var(--placeholder)]";
 /** Primary action: sky block on A1. Disabled keeps the sky and greys the text. */
 const PRIMARY =
   "press border-0 bg-sky px-6 py-3 t-caps text-[var(--ink)] shadow-none disabled:text-[var(--grey)] [-webkit-tap-highlight-color:transparent]";
-/** Same line mark as Sign up fields so the underlines sit on one axis. */
-const FIELD =
-  "t-body m-0 w-full border-0 bg-transparent p-0 text-[var(--ink)] outline-none placeholder:text-[var(--placeholder)] caret-[var(--ink)]";
+const UNDERLINE = "underline decoration-[0.5px] underline-offset-[3px]";
+
+function Message({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <p className="mt-6 max-w-xs t-meta text-[var(--ink)]" style={{ marginLeft: VALUE_AXIS_PX }}>
+      {text}
+    </p>
+  );
+}
 
 export function RegisterScreen() {
   const router = useRouter();
@@ -144,10 +154,8 @@ export function RegisterScreen() {
     track("signin_view");
   }, [emailed, draftedEmail, storedEmail]);
 
-  const signInReady = signInEmail.trim().length > 0 && password.length > 0;
-
   const submitPassword = async () => {
-    if (busy || !signInReady) return;
+    if (busy) return;
     setBusy(true);
     setMessage(null);
     const error = await enterExistingAccount(async () => {
@@ -192,13 +200,12 @@ export function RegisterScreen() {
   };
 
   return (
-    <main className="compass-main h-[100svh] overflow-y-auto overscroll-contain bg-background text-[var(--ink)]">
+    <main className="compass-main h-dvh overflow-y-auto bg-white px-[var(--gutter)] pb-[max(2.5rem,env(safe-area-inset-bottom))] text-[#111]">
       <BackButton fallbackHref="/" onBack={() => router.replace("/")} />
       <AuthModeToggle
         mode="in"
         signUpHref={questionnaireHref(params.get("next"), params.get("email"))}
         signInHref="/register?signin=1"
-        className="mb-[12px]"
       />
       <div
         aria-hidden
@@ -207,100 +214,92 @@ export function RegisterScreen() {
           height: `calc(env(safe-area-inset-top) + ${SCREEN_TOP_AXIS_PX}px + ${HEADER_ROW_PX / 2}px + 16px + ${HEADER_ROW_PX}px)`,
         }}
       />
+      {SOCIAL_SIGNIN ? (
+        <section className="grid grid-cols-[86px_minmax(0,1fr)] items-start gap-x-[14px] border-b border-[var(--rule)] py-[18px]">
+          <div className="min-w-0">
+            <SectionNumber value="01" />
+            <span className="mt-[6px] block t-label text-[var(--grey)]">With</span>
+          </div>
+          <div className="min-w-0">
+            <SocialSignInRows from="signin" next={params.get("next")} />
+          </div>
+        </section>
+      ) : null}
       <form
         onSubmit={(event) => {
           event.preventDefault();
           void submitPassword();
         }}
       >
-        <div className="px-[var(--gutter)]">
-          <div>
-            {SOCIAL_SIGNIN ? (
-              <section className="grid grid-cols-[86px_minmax(0,1fr)] items-start gap-x-[14px] border-b border-[var(--rule)] py-[18px]">
-                <div className="min-w-0">
-                  <SectionNumber value="01" />
-                  <span className="mt-[6px] block t-label text-[var(--grey)]">With</span>
-                </div>
-                <div className="min-w-0">
-                  <SocialSignInRows from="signin" next={params.get("next")} />
-                  <p
-                    className="m-0 t-meta pointer-events-none invisible select-none text-[var(--grey)]"
-                    aria-hidden="true"
-                  >
-                    By continuing you agree to <span className="underline">Terms</span> and{" "}
-                    <span className="underline">Privacy</span>.
-                  </p>
-                </div>
-              </section>
-            ) : null}
-            <section className="grid grid-cols-[86px_minmax(0,1fr)] items-start gap-x-[14px] py-[18px]">
-              <div className="min-w-0">
-                <SectionNumber value={SOCIAL_SIGNIN ? "02" : "01"} />
-                <span className="mt-[6px] block t-label text-[var(--grey)]">Email</span>
-              </div>
-              <div className="flex min-w-0 flex-col">
-                <input
-                  id="signin-email"
-                  ref={emailRef}
-                  type="email"
-                  inputMode="email"
-                  autoCapitalize="none"
-                  autoComplete="username"
-                  name="username"
-                  aria-label="Email"
-                  placeholder="name@mail.com"
-                  value={signInEmail}
-                  onChange={(event) => {
-                    setEmailEdited(true);
-                    setEmail(event.target.value);
-                    writeSignInEmail(event.target.value);
-                  }}
-                  className={`${FIELD} border-b border-[var(--rule)]`}
-                />
-                <span className="mt-[14px] flex min-w-0 items-center gap-2 border-b border-[var(--rule)]">
-                  <input
-                    id="signin-password"
-                    ref={passwordRef}
-                    type={passwordVisible ? "text" : "password"}
-                    autoCapitalize="none"
-                    autoComplete="current-password"
-                    name="password"
-                    aria-label="Password"
-                    placeholder="Password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    className={`${FIELD} min-w-0 flex-1`}
-                  />
-                  <button
-                    type="button"
-                    aria-label={passwordVisible ? "Hide password" : "Show password"}
-                    className="shrink-0 border-0 bg-transparent p-0 text-[var(--ink)]"
-                    onClick={() => setPasswordVisible((current) => !current)}
-                  >
-                    {passwordVisible ? <Eye className="size-4" strokeWidth={1.5} /> : <EyeOff className="size-4" strokeWidth={1.5} />}
-                  </button>
-                </span>
-                <div className="mt-[8px] flex min-h-[38px] min-w-0 flex-col justify-center">
-                  <p className="m-0 t-meta text-[var(--grey)]">Use the password you set.</p>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void forgotPassword()}
-                    className="m-0 border-0 bg-transparent p-0 text-left t-meta text-[var(--ink)] underline decoration-[0.5px] underline-offset-[3px] disabled:text-[var(--grey)]"
-                  >
-                    Forgot password?
-                  </button>
-                </div>
-                {message ? <p className="mt-[8px] mb-0 t-meta text-[var(--ink)]">{message}</p> : null}
-                <button type="submit" disabled={!signInReady || busy} className={`${PRIMARY} mt-[8px] w-full`}>
-                  Sign in
-                </button>
-              </div>
-            </section>
+        <section className="grid grid-cols-[86px_minmax(0,1fr)] items-start gap-x-[14px] py-[18px]">
+          <div className="min-w-0">
+            <SectionNumber value={SOCIAL_SIGNIN ? "02" : "01"} />
+            <span className="mt-[6px] block t-label text-[var(--grey)]">Email</span>
           </div>
-        </div>
-        <div className="pb-[max(24px,env(safe-area-inset-bottom))]" />
+          <div className="min-w-0">
+            <div className="border-b border-[var(--rule)] pb-[3px]">
+              <input
+                id="signin-email"
+                ref={emailRef}
+                type="email"
+                autoCapitalize="none"
+                autoComplete="username"
+                name="username"
+                aria-label="Email"
+                placeholder="name@mail.com"
+                value={signInEmail}
+                onChange={(event) => {
+                  setEmailEdited(true);
+                  setEmail(event.target.value);
+                  writeSignInEmail(event.target.value);
+                }}
+                className={FIELD}
+              />
+            </div>
+            <span className="mt-[14px] flex min-w-0 items-center gap-2 border-b border-[var(--rule)] pb-[3px]">
+              <input
+                id="signin-password"
+                ref={passwordRef}
+                type={passwordVisible ? "text" : "password"}
+                autoCapitalize="none"
+                autoComplete="current-password"
+                name="password"
+                aria-label="Password"
+                placeholder="Password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className={FIELD}
+              />
+              <button
+                type="button"
+                aria-label={passwordVisible ? "Hide password" : "Show password"}
+                className="shrink-0 border-0 bg-transparent p-0 text-[var(--ink)]"
+                onClick={() => setPasswordVisible((current) => !current)}
+              >
+                {passwordVisible ? <Eye className="size-4" strokeWidth={1.5} /> : <EyeOff className="size-4" strokeWidth={1.5} />}
+              </button>
+            </span>
+            <p className="mt-2 t-meta text-[var(--grey)]">
+              Use the password you set. If you forgot it, reset it below.
+            </p>
+            <button type="submit" disabled={busy} className={`${PRIMARY} mt-[18px] w-full`}>
+              Sign in
+            </button>
+            <p className="mt-4 t-meta text-[var(--ink)]">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void forgotPassword()}
+                className={`${UNDERLINE} disabled:text-[var(--grey)]`}
+                style={{ textDecorationColor: "rgba(17,17,17,0.4)" }}
+              >
+                Forgot password
+              </button>
+            </p>
+          </div>
+        </section>
       </form>
+      <Message text={message} />
     </main>
   );
 }
