@@ -2,12 +2,10 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AdedWordmark } from "@/shared/components/aded-wordmark";
-import { useCardsHydrated } from "@/shared/hooks/use-cards-hydrated";
-import { useRegistrationRequired, useSessionBootstrap } from "@/shared/hooks/use-session-bootstrap";
+import { useAccountAccess, useSessionBootstrap } from "@/shared/hooks/use-session-bootstrap";
 import { useStoreHydrated } from "@/shared/hooks/use-store-hydrated";
 import { track } from "@/shared/lib/funnel";
-import { homeEntryHref, noteTrialCardStarted } from "@/shared/lib/home-entry";
-import { useAppStore } from "@/shared/store/app-store";
+import { homeEntryHref } from "@/shared/lib/home-entry";
 
 const CSS = `
 .pw-root{position:fixed;inset:0;z-index:1;color:#141210;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;background:#bdbab4;-webkit-font-smoothing:antialiased;}
@@ -138,11 +136,8 @@ export function PosterWallLanding() {
   aboutOpen.current = about;
   const hydrated = useStoreHydrated();
   const sessionReady = useSessionBootstrap();
-  const needsSignIn = useRegistrationRequired();
-  const cardsReady = useCardsHydrated();
-  const onboarded = useAppStore((state) => state.user.onboarded);
-  const cards = useAppStore((state) => state.cards);
-  const entry = homeEntryHref({ hydrated, sessionReady, cardsReady, needsSignIn, onboarded, cards });
+  const inside = useAccountAccess();
+  const entry = homeEntryHref({ hydrated, sessionReady, inside });
 
   useEffect(() => {
     const content = concrete.current;
@@ -361,7 +356,6 @@ export function PosterWallLanding() {
         pendingEntry.current = true;
         return;
       }
-      if (entry === "/main") noteTrialCardStarted();
       window.location.assign(entry);
     };
     if (!aboutMarker.current) {
@@ -380,7 +374,6 @@ export function PosterWallLanding() {
   useEffect(() => {
     if (!pendingEntry.current || !entry) return;
     pendingEntry.current = false;
-    if (entry === "/main") noteTrialCardStarted();
     window.location.assign(entry);
   }, [entry]);
 

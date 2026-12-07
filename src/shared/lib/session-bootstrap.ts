@@ -1,5 +1,8 @@
+import { deviceWasRegistered } from "@/shared/lib/registered-device";
+
 type Listener = () => void;
 
+const SIGNED_OUT_KEY = "aded-signed-out";
 let ready = false;
 let registrationRequired = false;
 const listeners = new Set<Listener>();
@@ -31,6 +34,11 @@ export function markRegistrationRequired() {
 
 /** A registered session is in place. The expired-login flag must not survive a client navigation. */
 export function clearRegistrationRequired() {
+  try {
+    sessionStorage.removeItem(SIGNED_OUT_KEY);
+  } catch {
+    // The mark dies with the tab.
+  }
   if (!registrationRequired) return;
   registrationRequired = false;
   for (const listener of listeners) listener();
@@ -44,11 +52,31 @@ let registeredNow = false;
 
 /** The session in this tab is a real account, not an anonymous one. */
 export function noteRegisteredSession(registered: boolean) {
+  if (registeredNow === registered) return;
   registeredNow = registered;
+  for (const listener of listeners) listener();
 }
 
 export function registeredSession() {
   return registeredNow;
+}
+
+/**
+ * The one rule for the working screens: a registered session in this tab, or a
+ * registered phone whose session check could not reach the server. An anonymous
+ * session, Sign out and a lost login are outside.
+ */
+export function accountAccess() {
+  return !registrationRequired && (registeredNow || deviceWasRegistered());
+}
+
+/** Sign out was tapped in this tab, so the way out is the landing, not Sign in. */
+export function signedOutHere() {
+  try {
+    return sessionStorage.getItem(SIGNED_OUT_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 let ignoredSignedOut = 0;

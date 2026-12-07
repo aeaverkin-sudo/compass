@@ -47,6 +47,11 @@ export function userCanSignInWithPassword(user: {
   return (user.identities ?? []).some((identity) => identity.provider === "email");
 }
 
+/** A signed-in account: not an anonymous session, not an event pass that was never kept. */
+export function isAccountUser(user: { is_anonymous?: boolean; app_metadata?: Record<string, unknown> | null }) {
+  return user.is_anonymous !== true && user.app_metadata?.event_trial !== true;
+}
+
 /** The address this browser last signed in with by password. Never the password. */
 export function rememberAccountEmail(email: string) {
   const mail = email.trim().toLowerCase();

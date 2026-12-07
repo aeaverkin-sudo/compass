@@ -161,7 +161,17 @@ export function SupabaseSession() {
     }
 
     const supabase = createBrowserSupabaseClient();
-    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      // A sign-in in this tab opens the working screens at once. State only: the
+      // screen that signed in already cleared or kept the cards, and a repeat of
+      // this event must not touch them.
+      if (event === "SIGNED_IN") {
+        if (session?.user && !session.user.is_anonymous) {
+          noteRegisteredSession(true);
+          clearRegistrationRequired();
+        }
+        return;
+      }
       if (event !== "SIGNED_OUT") return;
       if (consumeSignedOutIgnore()) return;
       if (!deviceWasRegistered()) return;
@@ -195,6 +205,8 @@ export function SupabaseSession() {
             existingError.status === 429)
         ) {
           console.error("[supabase] session check failed, keeping the stored login", existingError.message);
+          // A server still out of reach gives the pull no user, so it touches nothing; Main stops waiting either way.
+          void hydrateCardsFromServer();
           return;
         }
 

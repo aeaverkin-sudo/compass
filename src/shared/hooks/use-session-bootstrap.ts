@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import {
+  accountAccess,
   getRegistrationRequired,
   getSessionBootstrapReady,
   subscribeSessionBootstrap,
@@ -19,4 +20,9 @@ export function useSessionBootstrap() {
 /** True when this device had a registered account and the session is gone. */
 export function useRegistrationRequired() {
   return useSyncExternalStore(subscribeSessionBootstrap, getRegistrationRequired, () => false);
+}
+
+/** True when the working screens may open. See `accountAccess`. */
+export function useAccountAccess() {
+  return useSyncExternalStore(subscribeSessionBootstrap, accountAccess, () => false);
 }

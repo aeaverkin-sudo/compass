@@ -21,7 +21,7 @@ import { photoSlotLookClass } from "@/shared/lib/photo-look";
 import { APP_VERSION, SUPPORT_EMAIL } from "@/shared/lib/app-info";
 import { deletionLine } from "@/shared/lib/deletion-date";
 import { ignoreNextSignedOut, markRegistrationRequired } from "@/shared/lib/session-bootstrap";
-import { forgetAccountEmail, signInPath } from "@/shared/lib/registered-device";
+import { forgetAccountEmail } from "@/shared/lib/registered-device";
 import { createBrowserSupabaseClient } from "@/shared/lib/supabase/browser";
 import { dropPendingItemUpserts } from "@/shared/services/card-items-sync";
 import { dropPendingCardUpsert, dropPendingCardUpserts, forgetLibraryOwner, upsertCardScalars } from "@/shared/services/card-sync";
@@ -197,16 +197,16 @@ export function ProfileScreen() {
     }
     ignoreNextSignedOut();
     await createBrowserSupabaseClient().auth.signOut({ scope: "local" });
+    try {
+      sessionStorage.setItem("aded-signed-out", "1");
+    } catch {
+      // Without the mark, Back from here opens Sign in instead of the landing.
+    }
     markRegistrationRequired();
     if (account?.provider === "google" || account?.provider === "apple") {
       forgetAccountEmail();
     }
-    try {
-      sessionStorage.setItem("aded-signed-out", "1");
-    } catch {
-      // A private tab still leaves through the sign-in screen.
-    }
-    router.replace(signInPath());
+    router.replace("/");
   };
 
   const accountReady = Boolean(account && (signedIn || account.eventPass));

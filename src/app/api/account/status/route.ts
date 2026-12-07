@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { readyByteTotal, requireOwnerId } from "@/shared/services/attachment-api";
 import { createAdminSupabaseClient } from "@/shared/lib/supabase/admin";
+import { isAccountUser } from "@/shared/lib/registered-device";
 import { sessionUser } from "@/shared/lib/supabase/session-user";
 import { readEventPass } from "@/shared/services/event-pass-status";
 import { readAccountStatus, type AccountProvider, type AccountStatus } from "@/shared/services/trial";
@@ -25,6 +26,8 @@ export async function GET() {
   try {
     const clock = await readAccountStatus(owner.id);
     const user = await sessionUser();
+    // The live session decides. `registered_at` can be missing when the sign-up write failed.
+    const registered = clock.registered || Boolean(user && isAccountUser(user));
     let consentVersion: string | null = null;
     const admin = createAdminSupabaseClient();
     const { data: consent, error: consentError } = await admin
@@ -46,7 +49,7 @@ export async function GET() {
     }
 
     let eventPass: AccountStatus["eventPass"] = null;
-    if (!clock.registered) {
+    if (!registered) {
       try {
         eventPass = await readEventPass(owner.id, {
           keepByTap: Boolean(user && !user.is_anonymous && user.email && user.email_confirmed_at),
@@ -60,6 +63,7 @@ export async function GET() {
 
     const status: AccountStatus = {
       ...clock,
+      registered,
       ...(eventPass ? { frozen: false } : {}),
       email: user && !user.is_anonymous ? user.email ?? null : null,
       provider: user ? providerOf(user) : null,

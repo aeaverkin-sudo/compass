@@ -3,22 +3,17 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PosterWallLanding } from "@landing/components/poster-wall-landing";
-import { useCardsHydrated } from "@/shared/hooks/use-cards-hydrated";
-import { useRegistrationRequired, useSessionBootstrap } from "@/shared/hooks/use-session-bootstrap";
+import { useAccountAccess, useSessionBootstrap } from "@/shared/hooks/use-session-bootstrap";
 import { useStoreHydrated } from "@/shared/hooks/use-store-hydrated";
-import { homeEntryHref, isInstalledApp, noteTrialCardStarted } from "@/shared/lib/home-entry";
-import { useAppStore } from "@/shared/store/app-store";
+import { homeEntryHref, isInstalledApp } from "@/shared/lib/home-entry";
 
 export default function Home() {
   const router = useRouter();
   const hydrated = useStoreHydrated();
   const sessionReady = useSessionBootstrap();
-  const needsSignIn = useRegistrationRequired();
-  const cardsReady = useCardsHydrated();
-  const onboarded = useAppStore((state) => state.user.onboarded);
-  const cards = useAppStore((state) => state.cards);
+  const inside = useAccountAccess();
   const [installed, setInstalled] = useState<boolean | null>(null);
-  const gate = { hydrated, sessionReady, cardsReady, needsSignIn, onboarded, cards };
+  const gate = { hydrated, sessionReady, inside };
 
   useEffect(() => {
     setInstalled(isInstalledApp());
@@ -26,17 +21,13 @@ export default function Home() {
 
   useEffect(() => {
     if (installed !== true) return;
-    const href = homeEntryHref({ hydrated, sessionReady, cardsReady, needsSignIn, onboarded, cards });
+    const href = homeEntryHref({ hydrated, sessionReady, inside });
     // A signed-out phone stays on the landing. The button opens Sign up.
-    if (!href || href === "/create" || href.startsWith("/register")) return;
-    if (href === "/main") noteTrialCardStarted();
+    if (href !== "/main") return;
     router.replace(href);
-  }, [installed, hydrated, sessionReady, cardsReady, needsSignIn, onboarded, cards, router]);
+  }, [installed, hydrated, sessionReady, inside, router]);
 
   if (installed === false) return <PosterWallLanding />;
-  if (installed === true) {
-    const href = homeEntryHref(gate);
-    if (href === "/create" || href?.startsWith("/register")) return <PosterWallLanding />;
-  }
+  if (installed === true && homeEntryHref(gate) === "/create") return <PosterWallLanding />;
   return <div className="fixed inset-0 bg-white" aria-hidden />;
 }
