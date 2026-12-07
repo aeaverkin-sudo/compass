@@ -100,8 +100,74 @@ export function voiceResponseFormat() {
   };
 }
 
+/** Spoken names only. Scan, photo, and typed text do not use this. */
+const CYRILLIC: Record<string, string> = {
+  а: "a",
+  б: "b",
+  в: "v",
+  г: "g",
+  д: "d",
+  е: "e",
+  ё: "e",
+  ж: "zh",
+  з: "z",
+  и: "i",
+  й: "y",
+  к: "k",
+  л: "l",
+  м: "m",
+  н: "n",
+  о: "o",
+  п: "p",
+  р: "r",
+  с: "s",
+  т: "t",
+  у: "u",
+  ф: "f",
+  х: "kh",
+  ц: "ts",
+  ч: "ch",
+  ш: "sh",
+  щ: "shch",
+  ъ: "",
+  ы: "y",
+  ь: "",
+  э: "e",
+  ю: "yu",
+  я: "ya",
+  і: "i",
+  ї: "yi",
+  є: "ye",
+  ґ: "g",
+};
+
 function clip(value: string, max: number) {
   return value.replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function hasCyrillic(value: string) {
+  return /[а-яёіїєґ]/i.test(value);
+}
+
+/** A dictated Cyrillic name becomes Latin words. A name already in Latin stays. */
+export function latinVoiceName(value: string) {
+  if (!hasCyrillic(value)) return value;
+  const mapped = [...value]
+    .map((char) => {
+      const letter = CYRILLIC[char.toLowerCase()];
+      return letter === undefined ? char : letter;
+    })
+    .join("");
+  return mapped.replace(/[A-Za-z]+/g, (word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase());
+}
+
+function nameKey(value: string) {
+  return latinVoiceName(value).replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function markedUnclear(unclear: string[], ...aliases: string[]) {
+  const marks = new Set(unclear.map((item) => item.trim().toLowerCase()).filter(Boolean));
+  return aliases.some((alias) => alias.trim() && marks.has(alias.trim().toLowerCase()));
 }
 
 function clipNote(value: string) {
@@ -271,11 +337,15 @@ export function applyVoiceForm(before: VoiceFormState, reply: VoiceReply): { sta
   const lines = before.lines.map((line) => ({ id: line.id, value: line.value, flags: [...line.flags] }));
 
   const name = clip(reply.displayName, NAME_MAX);
-  if (name && name !== displayName.trim()) displayName = name;
+  if (name && !markedUnclear(reply.unclear, "name", "displayName", name)) {
+    const latin = latinVoiceName(name);
+    const beforeKey = nameKey(displayName);
+    if (!beforeKey || beforeKey !== nameKey(latin)) displayName = latin;
+  }
   const role = clip(reply.position, POSITION_MAX);
-  if (role && role !== position.trim()) position = role;
+  if (role && role !== position.trim() && !markedUnclear(reply.unclear, "position", "role", role)) position = role;
   const firm = clip(reply.company, COMPANY_MAX);
-  if (firm && firm !== company.trim()) company = firm;
+  if (firm && firm !== company.trim() && !markedUnclear(reply.unclear, "company", firm)) company = firm;
 
   const removeId = reply.removed.find((id) => lines.some((line) => line.id === id));
   if (removeId) {

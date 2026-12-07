@@ -7,6 +7,7 @@ import {
   type ContactReading,
 } from "@/features/contact-collect/parse-contact";
 import { spokenWordCount, type VoiceForm } from "@/features/contact-collect/voice-dialog";
+import { transcriptIfSpeech, type HeardTranscript } from "@/features/contact-collect/voice-hear";
 
 /**
  * Photo, voice, and messy text. The key stays in the host environment.
@@ -162,6 +163,7 @@ async function transcribe(audio: NonNullable<ParseInput["audio"]>): Promise<stri
     audio.bytes.byteOffset + audio.bytes.byteLength,
   ) as ArrayBuffer;
   body.set("model", "whisper-1");
+  body.set("response_format", "verbose_json");
   body.set("file", new Blob([copy], { type: audio.mime || "audio/webm" }), audio.name);
   let response: Response;
   try {
@@ -179,8 +181,9 @@ async function transcribe(audio: NonNullable<ParseInput["audio"]>): Promise<stri
     console.error("[external-contacts] hear", response.status);
     return { ok: false, status: 502, error: "Could not hear that." };
   }
-  const payload = (await response.json().catch(() => null)) as { text?: unknown } | null;
-  return typeof payload?.text === "string" ? payload.text.trim() : "";
+  const payload = (await response.json().catch(() => null)) as HeardTranscript | null;
+  if (!payload) return "";
+  return transcriptIfSpeech(payload) ?? "";
 }
 
 /** OpenAI only when the route passes openai. Text without it stays on the local reader. */

@@ -271,6 +271,50 @@ test("unclear is ignored and a refused line is not written", () => {
   assert.equal(next.state.lines.length, 1);
 });
 
+test("a dictated Cyrillic name is stored in Latin, and a Latin spelling stays", () => {
+  const spoken = applyVoiceForm(form(), reply({ displayName: "Сергей Петров" }));
+  assert.equal(spoken.state.displayName, "Sergey Petrov");
+  const latin = applyVoiceForm(form(), reply({ displayName: "Sergey Petrov" }));
+  assert.equal(latin.state.displayName, "Sergey Petrov");
+  const titled = applyVoiceForm(form(), reply({ displayName: "Lee Deok-young" }));
+  assert.equal(titled.state.displayName, "Lee Deok-young");
+});
+
+test("a phone-only reply keeps the name already on the form", () => {
+  const before = form({
+    displayName: "Сергей Петров",
+    lines: [{ id: "phone-a", value: "+447700900123", flags: ["wa"] as ("wa" | "tg")[] }],
+  });
+  const echoed = applyVoiceForm(
+    before,
+    reply({
+      displayName: "Сергей Петров",
+      contacts: [{ lineId: null, kind: "phone", value: "+79258596333", flags: ["tg"] }],
+    }),
+  );
+  assert.equal(echoed.state.displayName, "Сергей Петров");
+  assert.equal(echoed.state.lines.some((line) => line.value === "+79258596333"), true);
+  const latinTwin = applyVoiceForm(before, reply({ displayName: "Sergey Petrov" }));
+  assert.equal(latinTwin.state.displayName, "Сергей Петров");
+  assert.equal(latinTwin.changed, false);
+});
+
+test("an unclear company is not written, and a spoken title stays as said", () => {
+  const before = form({ displayName: "Nora Blake", company: "Holm" });
+  const skipped = applyVoiceForm(
+    before,
+    reply({ company: "Northline", unclear: ["company"] }),
+  );
+  assert.equal(skipped.state.company, "Holm");
+  const empty = applyVoiceForm(form(), reply({ company: "Northline", unclear: ["company"] }));
+  assert.equal(empty.state.company, "");
+  assert.equal(empty.changed, false);
+  const titled = applyVoiceForm(form(), reply({ position: "General Director" }));
+  assert.equal(titled.state.position, "General Director");
+  const chief = applyVoiceForm(form(), reply({ position: "CEO" }));
+  assert.equal(chief.state.position, "CEO");
+});
+
 test("a reply that is not the form is refused", () => {
   assert.equal(readVoiceReply(null, ""), null);
   assert.equal(readVoiceReply(reply({ contacts: [{ lineId: null, kind: "phone", value: "+447700900123" }] }), ""), null);
