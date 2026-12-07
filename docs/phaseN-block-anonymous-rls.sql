@@ -6,72 +6,68 @@
 -- owner_id = auth.uid() alone is not enough:
 -- https://supabase.com/docs/guides/auth/auth-anonymous
 --
+-- RLS is already on for all seven tables (phase1 / phaseN0 / phaseN-external-contacts
+-- and confirmed by live policies). This file does not call ENABLE ROW LEVEL SECURITY,
+-- so the rollback fully restores the prior policy set.
+--
+-- Access only when the JWT claim is explicitly false.
 -- Run by hand after review. Pair: docs/phaseN-block-anonymous-rls.rollback.sql
 
-alter table public.attachments enable row level security;
-alter table public.card_items enable row level security;
-alter table public.cards enable row level security;
-alter table public.connections enable row level security;
-alter table public.external_contacts enable row level security;
-alter table public.items enable row level security;
-alter table public.profiles enable row level security;
-
--- Pass when the claim is missing or false. Fail only when is_anonymous is true.
 create policy "reject anonymous sessions"
   on public.attachments
   as restrictive
   for all
   to authenticated
-  using (coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false)
-  with check (coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false);
+  using ((auth.jwt() ->> 'is_anonymous')::boolean = false)
+  with check ((auth.jwt() ->> 'is_anonymous')::boolean = false);
 
 create policy "reject anonymous sessions"
   on public.card_items
   as restrictive
   for all
   to authenticated
-  using (coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false)
-  with check (coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false);
+  using ((auth.jwt() ->> 'is_anonymous')::boolean = false)
+  with check ((auth.jwt() ->> 'is_anonymous')::boolean = false);
 
 create policy "reject anonymous sessions"
   on public.cards
   as restrictive
   for all
   to authenticated
-  using (coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false)
-  with check (coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false);
+  using ((auth.jwt() ->> 'is_anonymous')::boolean = false)
+  with check ((auth.jwt() ->> 'is_anonymous')::boolean = false);
 
 create policy "reject anonymous sessions"
   on public.connections
   as restrictive
   for all
   to authenticated
-  using (coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false)
-  with check (coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false);
+  using ((auth.jwt() ->> 'is_anonymous')::boolean = false)
+  with check ((auth.jwt() ->> 'is_anonymous')::boolean = false);
 
 create policy "reject anonymous sessions"
   on public.external_contacts
   as restrictive
   for all
   to authenticated
-  using (coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false)
-  with check (coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false);
+  using ((auth.jwt() ->> 'is_anonymous')::boolean = false)
+  with check ((auth.jwt() ->> 'is_anonymous')::boolean = false);
 
 create policy "reject anonymous sessions"
   on public.items
   as restrictive
   for all
   to authenticated
-  using (coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false)
-  with check (coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false);
+  using ((auth.jwt() ->> 'is_anonymous')::boolean = false)
+  with check ((auth.jwt() ->> 'is_anonymous')::boolean = false);
 
 create policy "reject anonymous sessions"
   on public.profiles
   as restrictive
   for all
   to authenticated
-  using (coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false)
-  with check (coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false);
+  using ((auth.jwt() ->> 'is_anonymous')::boolean = false)
+  with check ((auth.jwt() ->> 'is_anonymous')::boolean = false);
 
 -- After apply, confirm:
 -- select tablename, policyname, permissive, cmd, roles, qual, with_check
