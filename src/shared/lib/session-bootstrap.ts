@@ -83,7 +83,7 @@ export function sessionChecked() {
 export function accountAccess() {
   if (registrationRequired) return false;
   if (registeredNow) return true;
-  return sessionCheck === "unreachable" && deviceWasRegistered();
+  return sessionCheck === "unreachable" && deviceWasRegistered() && !signedOutByHand();
 }
 
 /** Sign out or Delete account. Until the next sign-in, the way out is the landing, not Sign in. */
