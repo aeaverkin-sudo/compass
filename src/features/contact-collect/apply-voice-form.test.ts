@@ -292,6 +292,8 @@ test("a spoken correction replaces the name, and a phone-only reply does not", (
   assert.equal(nameSourceConfirmed("Сергей, компания Север", "Сергей"), true);
   assert.equal(nameSourceConfirmed("Сергей, компания Север", "Sergei"), false);
   assert.equal(nameSourceConfirmed("Добавь почту petrov@example.com", "petrov"), false);
+  assert.equal(nameSourceConfirmed("добавь сайт petrov.example.com", "petrov"), false);
+  assert.equal(nameSourceConfirmed("Петров, сайт petrov.example.com", "Петров"), true);
   assert.equal(nameSourceConfirmed("Добавь почту petrov@example.com", ""), false);
   assert.equal(nameSourceConfirmed("напиши @petrov", "petrov"), false);
   const corrected = applyVoiceForm(before, reply({ displayName: "Sergey Petrov", nameSource: "Sergey Petrov" }), {

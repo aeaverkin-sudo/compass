@@ -187,6 +187,7 @@ function maskAddressSpans(transcript: string) {
   return transcript
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, (match) => " ".repeat(match.length))
     .replace(/https?:\/\/\S+/gi, (match) => " ".repeat(match.length))
+    .replace(/\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}\b/gi, (match) => " ".repeat(match.length))
     .replace(/(^|[\s(])@[A-Za-z0-9_]+/g, (match) => " ".repeat(match.length))
     .replace(/(^|[\s(])(?:t\.me|telegram\.me|instagram\.com)\/[A-Za-z0-9_]+/gi, (match) => " ".repeat(match.length));
 }

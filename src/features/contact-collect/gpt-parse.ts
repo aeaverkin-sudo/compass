@@ -56,6 +56,7 @@ For a new name, prefer the Latin spelling the speaker specifies. Otherwise trans
 An email address, handle, domain or company name is not evidence of the person's name. "Добавь почту petrov@example.com" changes only the email, even when the current surname is Петров.
 Translate a newly dictated job title into natural English while preserving its meaning. Use CEO when the speaker says CEO.
 For a company, use the spelling given or transliterate what was clearly heard. If unclear, keep its current value and add "company" to unclear. Never guess a better-known brand.
+Translate a newly dictated note into natural English. For an event title, keep the Latin spelling the speaker gives or transliterate it. When the speaker addresses another field, copy the current note exactly, including its spelling, script and case.
 nameSource is the exact words from this transcript that introduce or correct the person's name, or an empty string when this recording does not name them. Do not copy a name out of an email, a handle, or a link.
 {"lineId":null,"kind":"phone","value":"+447700900123","flags":["wa"]}
 {"lineId":null,"kind":"telegram","value":"Telegram / @radiotest","flags":[]}

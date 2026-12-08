@@ -51,8 +51,8 @@ export async function POST(request: Request) {
         );
       }
       if ("voice" in result) {
-        const voice = { ...result.voice };
-        delete voice.nameSource;
+        const { nameSource, ...voice } = result.voice;
+        void nameSource;
         return noStore({
           voice,
           nameHeard: result.nameHeard === true,
