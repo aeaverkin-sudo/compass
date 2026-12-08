@@ -283,6 +283,7 @@ export function NewContactForm({
   const storedAboutText = joinAbout(storedNote, storedAbout);
   const lastLine = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
+  const positionRef = useRef<HTMLTextAreaElement>(null);
   const aboutEdited = useRef(false);
   const [name, setName] = useState(clampNameLines(initial?.displayName ?? ""));
   const [position, setPosition] = useState(initial?.position ?? "");
@@ -359,7 +360,8 @@ export function NewContactForm({
 
   useEffect(() => {
     if (noteRef.current) fitNoteField(noteRef.current, !editing);
-  }, [note, editing]);
+    if (positionRef.current) fitNoteField(positionRef.current, false);
+  }, [note, position, editing]);
 
   const writeNote = (value: string) => {
     setNote(value);
@@ -1201,8 +1203,10 @@ export function NewContactForm({
             </span>
           </button>
         </div>
-        <input
+        <textarea
+          ref={positionRef}
           value={position}
+          rows={1}
           onChange={(event) => {
             const next = event.target.value;
             setPosition(next);
@@ -1211,7 +1215,7 @@ export function NewContactForm({
           onKeyDown={keepEnter}
           placeholder={positionHint}
           aria-label="Position"
-          className={cn(FIELD, "text-[var(--ink)]")}
+          className={cn(FIELD, "resize-none whitespace-pre-wrap text-[var(--ink)]")}
         />
       </section>
       <section className={sectionClass}>

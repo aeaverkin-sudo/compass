@@ -171,8 +171,9 @@ POSITION AND COMPANY
 
 Translate confirmed current job titles into natural professional English.
 
-- Preserve all confirmed current roles belonging to the intended professional affiliation.
-- Use CEO only when explicitly stated. Translate General Director as General Director, not CEO.
+- Write the current role as one natural English line.
+- If two titles name the same post, keep one. General Director and CEO are the same post: write CEO, not both.
+- Keep a second post only when it is a different job, such as Founder and CEO.
 - Do not infer job titles from company, industry, responsibilities, or seniority.
 - Distinguish current employment from previous employment.
 - Never record a former employer or former title as current.
