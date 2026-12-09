@@ -26,7 +26,7 @@ const SECTIONS: Section[] = [
       "Show your QR code. People can scan it with the camera in ADED or their phone camera.",
       "They can tap Connect to save your card to their Network. If they are signed out, ADED asks them to Sign up or Sign in.",
       "On iPhone, tap Add to Wallet below your portfolio to keep your QR code in Apple Wallet. This code does not include a note or selfie.",
-      "Open the shared card and tap PDF file at the bottom.",
+      "Open the shared card and tap Save PDF at the bottom.",
     ],
   },
   {

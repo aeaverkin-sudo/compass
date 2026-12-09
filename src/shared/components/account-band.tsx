@@ -59,7 +59,7 @@ export function AccountBand({
             onTap={() => onPdf?.()}
             className={cn(DOOR, "border-0 bg-transparent")}
           >
-            <span data-pdf-link="">PDF file</span>
+            <span data-pdf-link="">Save PDF</span>
           </TapButton>
         }
         right={
