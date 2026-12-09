@@ -748,10 +748,7 @@ export function NewContactForm({
       window.removeEventListener("pointerup", stop);
       window.removeEventListener("pointercancel", stop);
       const recorder = session.recorder;
-      if (!recorder) {
-        if (!session.dropped) lastLine.current?.focus();
-        return;
-      }
+      if (!recorder) return;
       if (recorder.state !== "inactive") recorder.stop();
     };
     stopVoiceRef.current = stop;
