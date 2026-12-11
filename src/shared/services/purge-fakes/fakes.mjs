@@ -20,9 +20,12 @@ class Query {
     this.table = table;
     this.op = "select";
     this.one = false;
+    this.head = false;
+    this.eqValue = null;
     purgeFakeState().queries.push(table);
   }
-  select() {
+  select(_columns, options) {
+    this.head = Boolean(options?.head);
     return this;
   }
   delete() {
@@ -33,7 +36,8 @@ class Query {
     this.op = "update";
     return this;
   }
-  eq() {
+  eq(_column, value) {
+    this.eqValue = value;
     return this;
   }
   in() {
@@ -64,6 +68,11 @@ class Query {
   run() {
     const state = purgeFakeState();
     if (this.op === "delete") return { error: null, count: state.counts[this.table] ?? 0 };
+    if (this.head) return { data: null, error: null, count: state.holds?.[this.table] ?? 0 };
+    if (this.table === "profiles" && this.one) {
+      const row = (state.profiles ?? []).find((item) => item.id === this.eqValue) ?? null;
+      return { data: row, error: null };
+    }
     if (this.table === "profiles") return { data: state.profiles, error: null };
     return { data: this.one ? null : [], error: null };
   }
@@ -75,6 +84,26 @@ class Query {
 export function createAdminSupabaseClient() {
   return {
     from: (table) => new Query(table),
+    auth: {
+      admin: {
+        async listUsers({ page }) {
+          note("listUsers", page);
+          if (page > 1) return { data: { users: [] }, error: null };
+          return { data: { users: purgeFakeState().authUsers ?? [] }, error: null };
+        },
+        async getUserById(id) {
+          const user = (purgeFakeState().authUsers ?? []).find((item) => item.id === id) ?? null;
+          return { data: { user }, error: null };
+        },
+      },
+    },
+    async rpc(fn, args) {
+      note("rpc", fn, args?.target);
+      const outcome = purgeFakeState().claims?.[args?.target];
+      if (!outcome) return { data: null, error: { message: "purge_empty_anonymous missing" } };
+      if (outcome === "error") return { data: null, error: { message: "unread" } };
+      return { data: outcome, error: null };
+    },
     storage: {
       from: (bucket) => ({
         async list(prefix) {

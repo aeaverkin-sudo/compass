@@ -17,6 +17,9 @@ type Fake = {
   queries: string[];
   lists: [string, string][];
   calls: unknown[][];
+  authUsers?: { id: string; is_anonymous?: boolean | null; created_at?: string | null; email?: string | null; phone?: string | null; identities?: { provider?: string }[] }[];
+  claims?: Record<string, string>;
+  holds?: Record<string, number>;
 };
 
 const OWNER = "550e8400-e29b-41d4-a716-446655440000";
@@ -42,6 +45,60 @@ test("the purge deletes no account, even one it used to take", async () => {
   assert.deepEqual(calledWith(state, "deleteAttachment"), []);
   assert.deepEqual(calledWith(state, "removeStoredObject"), []);
   assert.equal(report.purgedAnon, 0);
+  assert.deepEqual(calledWith(state, "rpc"), []);
+});
+
+test("an empty anonymous account is removed by the locked purge, and a real account is not", async () => {
+  const state = reset();
+  const real = "6ba7b811-9dad-41d1-80b4-00c04fd430c8";
+  state.authUsers = [
+    {
+      id: ANON,
+      is_anonymous: true,
+      created_at: THREE_DAYS_AGO,
+      email: null,
+      phone: null,
+      identities: [{ provider: "anonymous" }],
+    },
+    { id: real, is_anonymous: false, created_at: THREE_DAYS_AGO, email: null, phone: null, identities: [{ provider: "email" }] },
+  ];
+  state.profiles = [
+    { id: ANON, registered_at: null, draft_expires_at: null, created_at: THREE_DAYS_AGO },
+    { id: real, registered_at: null, draft_expires_at: null, created_at: THREE_DAYS_AGO },
+  ];
+  state.claims = { [ANON]: "deleted" };
+  const report = await runPurge();
+  assert.equal(report.purgedAnon, 1);
+  assert.equal(report.anonCandidates, 1);
+  assert.deepEqual(calledWith(state, "rpc"), [["purge_empty_anonymous", ANON]]);
+  assert.deepEqual(calledWith(state, "deleteOwnAccount"), []);
+});
+
+test("the locked purge skips when the account changed or the check cannot be read", async () => {
+  const state = reset();
+  state.authUsers = [
+    {
+      id: ANON,
+      is_anonymous: true,
+      created_at: THREE_DAYS_AGO,
+      email: null,
+      phone: null,
+      identities: [{ provider: "anonymous" }],
+    },
+  ];
+  state.profiles = [{ id: ANON, registered_at: null, draft_expires_at: null, created_at: THREE_DAYS_AGO }];
+  state.claims = { [ANON]: "not-anonymous" };
+  const changed = await runPurge();
+  assert.equal(changed.purgedAnon, 0);
+  assert.equal(changed.anonSkipped > 0, true);
+
+  const unread = reset();
+  unread.authUsers = state.authUsers;
+  unread.profiles = state.profiles;
+  const missing = await runPurge();
+  assert.equal(missing.purgedAnon, 0);
+  assert.equal(missing.anonErrors > 0, true);
+  assert.deepEqual(calledWith(unread, "deleteOwnAccount"), []);
 });
 
 test("the rest of the purge still runs and reports", async () => {
@@ -51,6 +108,9 @@ test("the rest of the purge still runs and reports", async () => {
   assert.deepEqual(report, {
     purgedTrials: 0,
     purgedAnon: 0,
+    anonCandidates: 0,
+    anonSkipped: 0,
+    anonErrors: 0,
     expiredCodes: 2,
     staleTransfers: 1,
     orphanFiles: 0,

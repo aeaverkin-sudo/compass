@@ -12,6 +12,7 @@ import {
   receiptReferencedAttachmentIds,
   transferIdsHeldByCopying,
 } from "@/shared/services/note-receipts";
+import { purgeEmptyAnonymousAccounts } from "@/shared/services/anon-purge";
 import { purgeProductCounts } from "@/shared/services/product-stats-record";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -34,6 +35,9 @@ type AttachmentRow = {
 export type PurgeReport = {
   purgedTrials: number;
   purgedAnon: number;
+  anonCandidates: number;
+  anonSkipped: number;
+  anonErrors: number;
   expiredCodes: number;
   staleTransfers: number;
   orphanFiles: number;
@@ -343,10 +347,9 @@ async function purgeExpiredCodes() {
   return count ?? 0;
 }
 
-/** Stale handoffs and files nothing points at. Accounts go only through Delete account. */
+/** Stale handoffs and files nothing points at. Empty anonymous accounts go through the locked purge. */
 export async function runPurge(): Promise<PurgeReport> {
   const purgedTrials = 0;
-  const purgedAnon = 0;
   const expiredCodes = await purgeExpiredCodes();
   const staleTransfers = await purgeStaleTransfers();
   const orphanRows = await purgeOrphanRows();
@@ -362,9 +365,19 @@ export async function runPurge(): Promise<PurgeReport> {
   }
   const scrubbedGuests = await scrubOldGuests();
   const purgedProductCounts = await purgeProductCounts();
+  let anonymous = { deleted: 0, candidates: 0, skipped: 0, errors: 0 };
+  try {
+    anonymous = await purgeEmptyAnonymousAccounts(createAdminSupabaseClient());
+  } catch (error) {
+    console.error("[purge] anonymous", error instanceof Error ? error.message : "unread");
+    anonymous.errors += 1;
+  }
   return {
     purgedTrials,
-    purgedAnon,
+    purgedAnon: anonymous.deleted,
+    anonCandidates: anonymous.candidates,
+    anonSkipped: anonymous.skipped,
+    anonErrors: anonymous.errors,
     expiredCodes,
     staleTransfers,
     orphanFiles: orphanRows + looseCard + looseTransfer + looseContact,
