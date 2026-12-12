@@ -369,9 +369,10 @@ export function NewContactForm({
   };
 
   useEffect(() => {
-    if (error !== "Try again") return;
+    if (error !== "Try again" && error !== "Could not hear that.") return;
+    const shown = error;
     const timer = window.setTimeout(() => {
-      setError((current) => (current === "Try again" ? null : current));
+      setError((current) => (current === shown ? null : current));
     }, 3000);
     return () => window.clearTimeout(timer);
   }, [error, hearTick]);
@@ -597,9 +598,13 @@ export function NewContactForm({
     }
   };
 
+  const showFleeting = (message: string) => {
+    setError(message);
+    if (message === "Try again" || message === "Could not hear that.") setHearTick((tick) => tick + 1);
+  };
+
   const missHeard = () => {
-    setError("Try again");
-    setHearTick((tick) => tick + 1);
+    showFleeting("Try again");
   };
 
   const filledLines = () =>
@@ -689,12 +694,12 @@ export function NewContactForm({
         nameHeard?: boolean;
       } | null;
       if (!response.ok || !payload) {
-        setError(payload?.error || "Could not read that.");
+        showFleeting(payload?.error || "Could not read that.");
         return;
       }
       if (field === "audio") {
         if (!payload.voice) {
-          setError(payload.error || "Could not read that.");
+          showFleeting(payload.error || "Could not read that.");
           return;
         }
         if (!applyVoice(payload.voice, payload.nameHeard !== false)) missHeard();
@@ -1189,6 +1194,13 @@ export function NewContactForm({
       <section className={sectionClass}>
         <div className="min-w-0">
           <SectionNumber value="01" />
+          <span className="mt-[6px] block t-label text-[var(--grey)]">Contacts</span>
+        </div>
+        {contactLines}
+      </section>
+      <section className={sectionClass}>
+        <div className="min-w-0">
+          <SectionNumber value="02" />
           <button
             type="button"
             className="mt-[6px] block w-full bg-transparent p-0 text-left t-label text-[var(--grey)]"
@@ -1217,7 +1229,7 @@ export function NewContactForm({
       </section>
       <section className={sectionClass}>
         <div className="min-w-0">
-          <SectionNumber value="02" />
+          <SectionNumber value="03" />
           <button
             type="button"
             className="mt-[6px] block w-full bg-transparent p-0 text-left t-label text-[var(--grey)]"
@@ -1241,13 +1253,6 @@ export function NewContactForm({
           aria-label="Company"
           className={cn(FIELD, "text-[var(--ink)]")}
         />
-      </section>
-      <section className={sectionClass}>
-        <div className="min-w-0">
-          <SectionNumber value="03" />
-          <span className="mt-[6px] block t-label text-[var(--grey)]">Contacts</span>
-        </div>
-        {contactLines}
       </section>
       {editing ? (
         <section className={sectionClass}>
