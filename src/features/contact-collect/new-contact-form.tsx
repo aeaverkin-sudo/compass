@@ -27,10 +27,15 @@ import {
   CONTACT_LINK_LIMIT,
   CONTACT_LINK_MAX,
 } from "@/features/contact-collect/contact-files";
+import { EarlySwapSheet } from "@/features/contact-collect/early-swap-sheet";
+import { earlyLeaveDecision, earlyLinkMatches } from "@/features/contact-collect/early-swap";
+import { earlyLineAddress, type EarlyChannel } from "@/features/contact-collect/pushback";
 import {
   clearContactDraft,
+  commitContactDraft,
   contactDraftIsEmpty,
   readContactDraft,
+  sameStoredDraft,
   writeContactDraft,
   type ContactDraftRecord,
 } from "@/features/contact-collect/new-contact-draft";
@@ -322,6 +327,11 @@ export function NewContactForm({
   readingRef.current = reading;
   const scrollRef = useRef<HTMLDivElement>(null);
   const photoTicket = useRef(0);
+  const photoPendingRef = useRef(false);
+  const earlyOpenSeq = useRef(0);
+  const earlyFocus = useRef<HTMLElement | null>(null);
+  const heldDraft = useRef<string | null>(null);
+  const [early, setEarly] = useState<{ lineId: string; channel: EarlyChannel; openId: number } | null>(null);
   const persistDraftRef = useRef(true);
   const [draftReady, setDraftReady] = useState(false);
   const draftRef = useRef({ name, position, company, note, lines });
@@ -470,8 +480,14 @@ export function NewContactForm({
     const flush = () => {
       if (!persistDraftRef.current) return;
       const record = draftRecordRef.current;
-      if (contactDraftIsEmpty(record)) clearContactDraft(ownerId);
-      else writeContactDraft(ownerId, record);
+      if (contactDraftIsEmpty(record)) {
+        heldDraft.current = null;
+        clearContactDraft(ownerId);
+        return;
+      }
+      if (sameStoredDraft(heldDraft.current, record)) return;
+      heldDraft.current = null;
+      writeContactDraft(ownerId, record);
     };
     flush();
     window.addEventListener("pagehide", flush);
@@ -480,6 +496,24 @@ export function NewContactForm({
       flush();
     };
   }, [draftReady, editing, ownerId, draftRecord]);
+
+  useEffect(() => {
+    const close = () => setEarly(null);
+    window.addEventListener("pageshow", close);
+    return () => window.removeEventListener("pageshow", close);
+  }, []);
+
+  const seenOwner = useRef(ownerId);
+  useEffect(() => {
+    if (seenOwner.current === ownerId) return;
+    seenOwner.current = ownerId;
+    setEarly(null);
+  }, [ownerId]);
+
+  useEffect(() => {
+    if (!early) return;
+    if (!earlyLineAddress(lines, early.lineId, early.channel)) setEarly(null);
+  }, [early, lines]);
 
   useEffect(() => {
     let gone = false;
@@ -821,14 +855,23 @@ export function NewContactForm({
     };
   }, []);
 
-  const toggleFlag = (id: string, flag: LineFlag) => {
+  const toggleFlag = (id: string, flag: LineFlag, node: HTMLButtonElement) => {
+    const line = lines.find((item) => item.id === id);
+    const turningOn = Boolean(line && !line.flags.includes(flag));
     setLines((current) =>
-      current.map((line) => {
-        if (line.id !== id) return line;
-        const flags = line.flags.includes(flag) ? line.flags.filter((item) => item !== flag) : [...line.flags, flag];
-        return { ...line, flags };
+      current.map((item) => {
+        if (item.id !== id) return item;
+        const flags = item.flags.includes(flag) ? item.flags.filter((entry) => entry !== flag) : [...item.flags, flag];
+        return { ...item, flags };
       }),
     );
+    if (!turningOn || editing || !ownerId) return;
+    if (readingRef.current || voicePhaseRef.current !== "idle" || scanning) return;
+    const channel: EarlyChannel = flag === "wa" ? "whatsapp" : "telegram";
+    if (!earlyLineAddress(lines, id, channel)) return;
+    earlyFocus.current = node;
+    earlyOpenSeq.current += 1;
+    setEarly({ lineId: id, channel, openId: earlyOpenSeq.current });
   };
 
   const save = async (event: FormEvent) => {
@@ -932,6 +975,7 @@ export function NewContactForm({
       }
       if (!initial && ownerId) {
         persistDraftRef.current = false;
+        heldDraft.current = null;
         clearContactDraft(ownerId);
       }
       const createdId = typeof saved?.contact?.id === "string" ? saved.contact.id : "";
@@ -954,6 +998,9 @@ export function NewContactForm({
 
   const resetForm = () => {
     photoTicket.current += 1;
+    photoPendingRef.current = false;
+    heldDraft.current = null;
+    setEarly(null);
     draftRecordRef.current = {
       name: "",
       position: "",
@@ -1018,9 +1065,11 @@ export function NewContactForm({
     if (editing || !ownerId) return;
     const ticket = ++photoTicket.current;
     if (!dataUrl || !file) {
+      photoPendingRef.current = false;
       setDraftPhoto(null);
       return;
     }
+    photoPendingRef.current = true;
     void prepareCardPhotoForStorage(file)
       .then((stored) => {
         if (photoTicket.current !== ticket || !stored.startsWith("data:image/")) return;
@@ -1030,7 +1079,10 @@ export function NewContactForm({
         if (!persistDraftRef.current) return;
         writeContactDraft(ownerId, record);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (photoTicket.current === ticket) photoPendingRef.current = false;
+      });
   };
   const pickContactPhoto = () => openNativePhotoPicker(choosePhoto);
   const pickFile = () => {
@@ -1175,10 +1227,10 @@ export function NewContactForm({
           />
           {isIntlPhone(line.value) ? (
             <div className="flex flex-wrap gap-2">
-              <FlagButton on={line.flags.includes("wa")} onPress={() => toggleFlag(line.id, "wa")}>
+              <FlagButton on={line.flags.includes("wa")} onPress={(node) => toggleFlag(line.id, "wa", node)}>
                 WhatsApp
               </FlagButton>
-              <FlagButton on={line.flags.includes("tg")} onPress={() => toggleFlag(line.id, "tg")}>
+              <FlagButton on={line.flags.includes("tg")} onPress={(node) => toggleFlag(line.id, "tg", node)}>
                 Telegram
               </FlagButton>
             </div>
@@ -1341,6 +1393,25 @@ export function NewContactForm({
     </>
   );
 
+  const leaveEarly = (href: string): { ok: true } | { ok: false; error: string } => {
+    if (!early || !ownerId) return { ok: false, error: "Could not prepare the link." };
+    const address = earlyLineAddress(lines, early.lineId, early.channel);
+    if (!address || !earlyLinkMatches(early.channel, address, href)) {
+      return { ok: false, error: "Could not prepare the link." };
+    }
+    const pending = photoPendingRef.current;
+    const current = draftRecordRef.current;
+    const photoData = current.photo ?? (photo?.dataUrl?.startsWith("data:image/") ? photo.dataUrl : null);
+    const saving = photoData === current.photo ? current : { ...current, photo: photoData };
+    const saved = pending ? { ok: false as const } : commitContactDraft(ownerId, saving);
+    const decision = earlyLeaveDecision({ href, photoPending: pending, draftSaved: saved.ok });
+    if (!decision.leave) return { ok: false, error: decision.error };
+    if (saved.ok) heldDraft.current = saved.payload;
+    setEarly(null);
+    window.location.assign(decision.href);
+    return { ok: true };
+  };
+
   if (editing) {
     return (
       <main className="compass-main flex h-dvh flex-col overflow-hidden bg-white text-[var(--ink)]">
@@ -1410,6 +1481,19 @@ export function NewContactForm({
           }
         />
       </form>
+      {ownerId ? (
+        <EarlySwapSheet
+          open={early !== null}
+          ownerId={ownerId}
+          lineId={early?.lineId ?? ""}
+          lineValue={early ? (lines.find((line) => line.id === early.lineId)?.value ?? "") : ""}
+          channel={early?.channel ?? "whatsapp"}
+          openId={early?.openId ?? 0}
+          returnFocus={earlyFocus}
+          onClose={() => setEarly(null)}
+          onLeave={leaveEarly}
+        />
+      ) : null}
       {scanning ? (
         <QrScanner
           onClose={() => setScanning(false)}
@@ -1491,12 +1575,20 @@ function VoiceSpin() {
   );
 }
 
-function FlagButton({ on, onPress, children }: { on: boolean; onPress: () => void; children: string }) {
+function FlagButton({
+  on,
+  onPress,
+  children,
+}: {
+  on: boolean;
+  onPress: (node: HTMLButtonElement) => void;
+  children: string;
+}) {
   return (
     <button
       type="button"
       aria-pressed={on}
-      onClick={onPress}
+      onClick={(event) => onPress(event.currentTarget)}
       className={cn(
         "press min-h-8 border-0 px-3 py-1.5 t-label text-[var(--ink)] [-webkit-tap-highlight-color:transparent]",
         on ? "bg-sky shadow-none" : "bg-white shadow-[0_2px_8px_rgba(17,17,17,0.16)]",

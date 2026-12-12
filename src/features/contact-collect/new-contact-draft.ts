@@ -123,6 +123,47 @@ export function readContactDraft(ownerId: string): ContactDraftRecord | null {
   }
 }
 
+/** The exact text `commitContactDraft` stores. Null when the record is not a draft. */
+export function contactDraftPayload(draft: ContactDraftRecord): string | null {
+  const normalized = parseContactDraft(JSON.stringify(draft));
+  if (!normalized) return null;
+  return JSON.stringify(normalized);
+}
+
+/** True when this draft is still the verified copy. A later edit is not. */
+export function sameStoredDraft(held: string | null, draft: ContactDraftRecord) {
+  if (!held) return false;
+  return contactDraftPayload(draft) === held;
+}
+
+type DraftStore = {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+};
+
+/**
+ * Store the whole draft, including the photo, or leave storage untouched.
+ * Unlike `writeContactDraft`, a full store that does not fit is a failure.
+ */
+export function commitContactDraft(
+  ownerId: string,
+  draft: ContactDraftRecord,
+  store?: DraftStore | null,
+): { ok: true; payload: string } | { ok: false } {
+  const storage = store === undefined ? browserStorage() : store;
+  if (!storage || !ownerId) return { ok: false };
+  const payload = contactDraftPayload(draft);
+  if (!payload) return { ok: false };
+  const key = contactDraftKey(ownerId);
+  try {
+    storage.setItem(key, payload);
+    if (storage.getItem(key) !== payload) return { ok: false };
+  } catch {
+    return { ok: false };
+  }
+  return { ok: true, payload };
+}
+
 export function writeContactDraft(ownerId: string, draft: ContactDraftRecord) {
   const storage = browserStorage();
   if (!storage || !ownerId) return;

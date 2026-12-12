@@ -76,6 +76,30 @@ export function pushAddress(lines: ExternalLine[], channel: PushbackChannel): st
   return pushTargets(lines).find((target) => target.channel === channel)?.address ?? null;
 }
 
+export type EarlyChannel = "whatsapp" | "telegram";
+
+/**
+ * The number on one line. WhatsApp is digits. Telegram on that phone is +digits.
+ * A nick on another line is not consulted.
+ */
+export function lineSwapAddress(value: string, channel: EarlyChannel): string | null {
+  const digits = internationalPhoneDigits(value);
+  if (!digits) return null;
+  if (channel === "whatsapp") return digits;
+  return `+${digits}`;
+}
+
+/** The line the person tapped. Not the contact-wide pick in `pushTargets`. */
+export function earlyLineAddress(
+  lines: readonly { id: string; value: string }[],
+  lineId: string,
+  channel: EarlyChannel,
+): string | null {
+  const line = lines.find((item) => item.id === lineId);
+  if (!line) return null;
+  return lineSwapAddress(line.value, channel);
+}
+
 export function portfolioText(url: string) {
   return `It was a pleasure meeting you. Here's my portfolio.\n${url}`;
 }
