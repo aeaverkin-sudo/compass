@@ -28,7 +28,15 @@ import {
   CONTACT_LINK_MAX,
 } from "@/features/contact-collect/contact-files";
 import { EarlySwapSheet } from "@/features/contact-collect/early-swap-sheet";
-import { earlyLeaveDecision, earlyLinkMatches } from "@/features/contact-collect/early-swap";
+import {
+  clearDraftPhoto,
+  earlyLinkMatches,
+  earlySwapBlocked,
+  pickDraftPhoto,
+  planEarlyLeave,
+  settleDraftPhoto,
+  storedDraftPhoto,
+} from "@/features/contact-collect/early-swap";
 import { earlyLineAddress, type EarlyChannel } from "@/features/contact-collect/pushback";
 import {
   clearContactDraft,
@@ -327,11 +335,16 @@ export function NewContactForm({
   readingRef.current = reading;
   const scrollRef = useRef<HTMLDivElement>(null);
   const photoTicket = useRef(0);
-  const photoPendingRef = useRef(false);
   const earlyOpenSeq = useRef(0);
   const earlyFocus = useRef<HTMLElement | null>(null);
   const heldDraft = useRef<string | null>(null);
+  const navigationLock = useRef<"save" | "early" | null>(null);
+  const draftPhotoPhase = useRef(storedDraftPhoto(null));
   const [early, setEarly] = useState<{ lineId: string; channel: EarlyChannel; openId: number } | null>(null);
+  const busyRef = useRef(false);
+  const uploadingRef = useRef(false);
+  busyRef.current = busy;
+  uploadingRef.current = uploading;
   const persistDraftRef = useRef(true);
   const [draftReady, setDraftReady] = useState(false);
   const draftRef = useRef({ name, position, company, note, lines });
@@ -470,6 +483,7 @@ export function NewContactForm({
         setPhoto({ file, dataUrl: stored.photo });
         setKeptPhoto(stored.photo);
         setDraftPhoto(stored.photo);
+        draftPhotoPhase.current = storedDraftPhoto(stored.photo, photoTicket.current);
       }
     }
     setDraftReady(true);
@@ -498,7 +512,10 @@ export function NewContactForm({
   }, [draftReady, editing, ownerId, draftRecord]);
 
   useEffect(() => {
-    const close = () => setEarly(null);
+    const close = () => {
+      if (navigationLock.current === "early") navigationLock.current = null;
+      setEarly(null);
+    };
     window.addEventListener("pageshow", close);
     return () => window.removeEventListener("pageshow", close);
   }, []);
@@ -867,6 +884,9 @@ export function NewContactForm({
     );
     if (!turningOn || editing || !ownerId) return;
     if (readingRef.current || voicePhaseRef.current !== "idle" || scanning) return;
+    if (earlySwapBlocked({ busy: busyRef.current, uploading: uploadingRef.current, navigating: navigationLock.current !== null })) {
+      return;
+    }
     const channel: EarlyChannel = flag === "wa" ? "whatsapp" : "telegram";
     if (!earlyLineAddress(lines, id, channel)) return;
     earlyFocus.current = node;
@@ -924,6 +944,7 @@ export function NewContactForm({
       return;
     }
     setError(null);
+    navigationLock.current = "save";
     setBusy(true);
     try {
       let photoAttachmentId = photoId;
@@ -970,6 +991,7 @@ export function NewContactForm({
       } | null;
       if (!response.ok) {
         setError(saved?.error || "Could not save the contact.");
+        navigationLock.current = null;
         setBusy(false);
         return;
       }
@@ -988,6 +1010,7 @@ export function NewContactForm({
       );
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save the contact.");
+      navigationLock.current = null;
       setBusy(false);
     }
   };
@@ -998,7 +1021,7 @@ export function NewContactForm({
 
   const resetForm = () => {
     photoTicket.current += 1;
-    photoPendingRef.current = false;
+    draftPhotoPhase.current = clearDraftPhoto();
     heldDraft.current = null;
     setEarly(null);
     draftRecordRef.current = {
@@ -1065,23 +1088,26 @@ export function NewContactForm({
     if (editing || !ownerId) return;
     const ticket = ++photoTicket.current;
     if (!dataUrl || !file) {
-      photoPendingRef.current = false;
+      draftPhotoPhase.current = clearDraftPhoto();
+      const cleared = { ...draftRecordRef.current, photo: null };
+      draftRecordRef.current = cleared;
       setDraftPhoto(null);
       return;
     }
-    photoPendingRef.current = true;
+    draftPhotoPhase.current = pickDraftPhoto(ticket);
     void prepareCardPhotoForStorage(file)
       .then((stored) => {
-        if (photoTicket.current !== ticket || !stored.startsWith("data:image/")) return;
-        const record = { ...draftRecordRef.current, photo: stored };
+        const next = settleDraftPhoto(draftPhotoPhase.current, ticket, stored);
+        draftPhotoPhase.current = next;
+        if (next.status !== "ready") return;
+        const record = { ...draftRecordRef.current, photo: next.photo };
         draftRecordRef.current = record;
-        setDraftPhoto(stored);
+        setDraftPhoto(next.photo);
         if (!persistDraftRef.current) return;
         writeContactDraft(ownerId, record);
       })
-      .catch(() => undefined)
-      .finally(() => {
-        if (photoTicket.current === ticket) photoPendingRef.current = false;
+      .catch(() => {
+        draftPhotoPhase.current = settleDraftPhoto(draftPhotoPhase.current, ticket, null);
       });
   };
   const pickContactPhoto = () => openNativePhotoPicker(choosePhoto);
@@ -1396,17 +1422,22 @@ export function NewContactForm({
   const leaveEarly = (href: string): { ok: true } | { ok: false; error: string } => {
     if (!early || !ownerId) return { ok: false, error: "Could not prepare the link." };
     const address = earlyLineAddress(lines, early.lineId, early.channel);
-    if (!address || !earlyLinkMatches(early.channel, address, href)) {
-      return { ok: false, error: "Could not prepare the link." };
-    }
-    const pending = photoPendingRef.current;
-    const current = draftRecordRef.current;
-    const photoData = current.photo ?? (photo?.dataUrl?.startsWith("data:image/") ? photo.dataUrl : null);
-    const saving = photoData === current.photo ? current : { ...current, photo: photoData };
-    const saved = pending ? { ok: false as const } : commitContactDraft(ownerId, saving);
-    const decision = earlyLeaveDecision({ href, photoPending: pending, draftSaved: saved.ok });
+    const link = address && earlyLinkMatches(early.channel, address, href) ? href : null;
+    const decision = planEarlyLeave({
+      href: link,
+      busy: busyRef.current,
+      uploading: uploadingRef.current,
+      navigating: navigationLock.current !== null,
+      photo: draftPhotoPhase.current,
+      commit: (photo) => {
+        const saving = { ...draftRecordRef.current, photo };
+        draftRecordRef.current = saving;
+        return commitContactDraft(ownerId, saving);
+      },
+    });
     if (!decision.leave) return { ok: false, error: decision.error };
-    if (saved.ok) heldDraft.current = saved.payload;
+    navigationLock.current = "early";
+    heldDraft.current = decision.payload;
     setEarly(null);
     window.location.assign(decision.href);
     return { ok: true };

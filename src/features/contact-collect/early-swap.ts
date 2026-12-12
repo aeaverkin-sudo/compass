@@ -50,14 +50,55 @@ export function earlyLinkMatches(channel: EarlyChannel, address: string, open: s
   return acceptEarlyOpen(key, key, open) === open;
 }
 
-/** Leave only with a ready link, a finished photo, and a verified draft. */
-export function earlyLeaveDecision(input: {
+/** The photo that may be written into the draft. A failed pick is not the previous one. */
+export type DraftPhotoPhase =
+  | { status: "empty" }
+  | { status: "pending"; ticket: number }
+  | { status: "ready"; ticket: number; photo: string }
+  | { status: "failed"; ticket: number };
+
+export function storedDraftPhoto(photo: string | null, ticket = 0): DraftPhotoPhase {
+  if (photo?.startsWith("data:image/")) return { status: "ready", ticket, photo };
+  return { status: "empty" };
+}
+
+export function pickDraftPhoto(ticket: number): DraftPhotoPhase {
+  return { status: "pending", ticket };
+}
+
+export function clearDraftPhoto(): DraftPhotoPhase {
+  return { status: "empty" };
+}
+
+/** Only the prepare that is still the current pick can settle it. */
+export function settleDraftPhoto(current: DraftPhotoPhase, ticket: number, stored: string | null): DraftPhotoPhase {
+  if (current.status !== "pending" || current.ticket !== ticket) return current;
+  if (!stored?.startsWith("data:image/")) return { status: "failed", ticket };
+  return { status: "ready", ticket, photo: stored };
+}
+
+export function earlySwapBlocked(input: { busy: boolean; uploading: boolean; navigating: boolean }) {
+  return input.busy || input.uploading || input.navigating;
+}
+
+/**
+ * Open the messenger only when Save is idle and the current photo is ready.
+ * Commit runs after those checks, so a busy save or a failed pick does not write the draft.
+ */
+export function planEarlyLeave(input: {
   href: string | null;
-  photoPending: boolean;
-  draftSaved: boolean;
-}): { leave: false; error: string } | { leave: true; href: string } {
+  busy: boolean;
+  uploading: boolean;
+  navigating: boolean;
+  photo: DraftPhotoPhase;
+  commit: (photo: string | null) => { ok: true; payload: string } | { ok: false };
+}): { leave: false; error: string } | { leave: true; href: string; payload: string } {
+  if (earlySwapBlocked(input)) return { leave: false, error: "Save is still finishing." };
   if (!input.href) return { leave: false, error: "Could not prepare the link." };
-  if (input.photoPending) return { leave: false, error: "The photo is still saving." };
-  if (!input.draftSaved) return { leave: false, error: "Could not keep this draft." };
-  return { leave: true, href: input.href };
+  if (input.photo.status === "pending") return { leave: false, error: "The photo is still saving." };
+  if (input.photo.status === "failed") return { leave: false, error: "The photo could not be saved." };
+  const photo = input.photo.status === "ready" ? input.photo.photo : null;
+  const saved = input.commit(photo);
+  if (!saved.ok) return { leave: false, error: "Could not keep this draft." };
+  return { leave: true, href: input.href, payload: saved.payload };
 }

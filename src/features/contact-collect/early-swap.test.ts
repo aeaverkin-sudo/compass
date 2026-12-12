@@ -8,8 +8,8 @@ import type { ExternalLine } from "./types.ts";
 register(new URL("./voice-reading.alias-hook.mjs", import.meta.url), pathToFileURL("./"));
 
 const { earlyLineAddress, portfolioText, pushTargets, telegramLink, whatsappLink } = await import("./pushback.ts");
-const { acceptEarlyOpen, earlyLeaveDecision, earlyLinkMatches, earlySwapStillCurrent } = await import("./early-swap.ts");
-const { commitContactDraft, contactDraftPayload, sameStoredDraft } = await import("./new-contact-draft.ts");
+const { acceptEarlyOpen, earlyLinkMatches, earlySwapBlocked, earlySwapStillCurrent, planEarlyLeave, clearDraftPhoto, pickDraftPhoto, settleDraftPhoto, storedDraftPhoto } = await import("./early-swap.ts");
+const { commitContactDraft, contactDraftPayload, parseContactDraft, sameStoredDraft } = await import("./new-contact-draft.ts");
 
 const key = {
   ownerId: "owner-a",
@@ -75,21 +75,113 @@ test("a late reply for another number, channel, portfolio, line, owner, or openi
   assert.equal(acceptEarlyOpen(telegramKey, { ...telegramKey, address: "+447700900111" }, telegramOpen), null);
 });
 
-test("leaving waits for the photo and a full draft, and does not leave when either fails", () => {
+test("save in progress never commits or leaves, and a failed new photo does not keep the previous one", () => {
   const href = "https://wa.me/447700900222?text=hello";
-  assert.deepEqual(earlyLeaveDecision({ href, photoPending: true, draftSaved: true }), {
-    leave: false,
-    error: "The photo is still saving.",
+  const photoA = "data:image/jpeg;base64,QQ==";
+  const photoB = "data:image/jpeg;base64,Qg==";
+  const photoC = "data:image/jpeg;base64,Qw==";
+  const idle = { href, busy: false, uploading: false, navigating: false };
+
+  let phase = storedDraftPhoto(photoA, 1);
+  phase = pickDraftPhoto(2);
+  phase = settleDraftPhoto(phase, 2, photoB);
+  assert.equal(phase.status, "ready");
+  let stored: string | null = null;
+  const memory = {
+    getItem: () => stored,
+    setItem: (_key: string, value: string) => {
+      stored = value;
+    },
+  };
+  const replaced = planEarlyLeave({
+    ...idle,
+    photo: phase,
+    commit: (photo) => commitContactDraft("owner-a", draft(photo), memory),
   });
-  assert.deepEqual(earlyLeaveDecision({ href, photoPending: false, draftSaved: false }), {
-    leave: false,
-    error: "Could not keep this draft.",
+  assert.equal(replaced.leave, true);
+  assert.equal(parseContactDraft(stored ?? "")?.photo, photoB);
+  assert.notEqual(parseContactDraft(stored ?? "")?.photo, photoA);
+
+  phase = storedDraftPhoto(photoA, 1);
+  phase = pickDraftPhoto(2);
+  phase = settleDraftPhoto(phase, 2, null);
+  assert.equal(phase.status, "failed");
+  let writes = 0;
+  const failedPick = planEarlyLeave({
+    ...idle,
+    photo: phase,
+    commit: () => {
+      writes += 1;
+      return { ok: true, payload: "stale" };
+    },
   });
-  assert.deepEqual(earlyLeaveDecision({ href: null, photoPending: false, draftSaved: true }), {
-    leave: false,
-    error: "Could not prepare the link.",
+  assert.equal(failedPick.leave, false);
+  if (!failedPick.leave) assert.equal(failedPick.error, "The photo could not be saved.");
+  assert.equal(writes, 0);
+
+  phase = pickDraftPhoto(1);
+  phase = settleDraftPhoto(phase, 1, null);
+  const firstFailed = planEarlyLeave({
+    ...idle,
+    photo: phase,
+    commit: () => {
+      writes += 1;
+      return { ok: true, payload: "first" };
+    },
   });
-  assert.deepEqual(earlyLeaveDecision({ href, photoPending: false, draftSaved: true }), { leave: true, href });
+  assert.equal(firstFailed.leave, false);
+  assert.equal(writes, 0);
+
+  phase = pickDraftPhoto(1);
+  phase = settleDraftPhoto(phase, 1, photoA);
+  phase = pickDraftPhoto(2);
+  phase = pickDraftPhoto(3);
+  const lateB = settleDraftPhoto(phase, 2, photoB);
+  assert.equal(lateB.status, "pending");
+  if (lateB.status === "pending") assert.equal(lateB.ticket, 3);
+  phase = settleDraftPhoto(lateB, 3, photoC);
+  assert.equal(phase.status, "ready");
+  if (phase.status === "ready") assert.equal(phase.photo, photoC);
+
+  phase = clearDraftPhoto();
+  phase = settleDraftPhoto(phase, 3, photoA);
+  assert.equal(phase.status, "empty");
+  const removed = planEarlyLeave({
+    ...idle,
+    photo: phase,
+    commit: (photo) => commitContactDraft("owner-a", draft(photo), memory),
+  });
+  assert.equal(removed.leave, true);
+  assert.equal(parseContactDraft(stored ?? "")?.photo, null);
+
+  const duringSave = planEarlyLeave({
+    ...idle,
+    busy: true,
+    photo: storedDraftPhoto(photoB, 2),
+    commit: () => {
+      writes += 1;
+      return { ok: true, payload: "saved-during-save" };
+    },
+  });
+  assert.equal(duringSave.leave, false);
+  if (!duringSave.leave) assert.equal(duringSave.error, "Save is still finishing.");
+  assert.equal(writes, 0);
+  assert.equal(earlySwapBlocked({ busy: true, uploading: false, navigating: false }), true);
+  assert.equal(earlySwapBlocked({ busy: false, uploading: true, navigating: false }), true);
+  assert.equal(earlySwapBlocked({ busy: false, uploading: false, navigating: true }), true);
+  assert.equal(earlySwapBlocked({ busy: false, uploading: false, navigating: false }), false);
+
+  const stillPreparing = planEarlyLeave({
+    ...idle,
+    photo: pickDraftPhoto(4),
+    commit: () => {
+      writes += 1;
+      return { ok: true, payload: "pending" };
+    },
+  });
+  assert.equal(stillPreparing.leave, false);
+  if (!stillPreparing.leave) assert.equal(stillPreparing.error, "The photo is still saving.");
+  assert.equal(writes, 0);
 });
 
 test("a full draft is stored with its photo, and a failed store does not replace what is already there", () => {
