@@ -458,6 +458,8 @@ type BusinessCardProps = {
   folded?: boolean;
   /** Double tap on the photo or the name. Absent outside the owner deck. */
   onFoldToggle?: () => void;
+  /** Public web card only. A hold copies the contact or the original link. */
+  onCopyContact?: (ok: boolean) => void;
 };
 
 export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function BusinessCard(
@@ -492,6 +494,7 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
     emptyPhotoShadow = false,
     folded = false,
     onFoldToggle,
+    onCopyContact,
   },
   ref,
 ) {
@@ -846,6 +849,7 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
         onOpenLine={!compact && !readOnly && !editing && onFill ? (zoneId, itemId) => onFill(zoneId, itemId) : undefined}
         onArrangeChange={!compact && !readOnly ? setArranging : undefined}
         leaveArrangeRef={!compact && !readOnly ? leaveArrangeRef : undefined}
+        onCopyContact={!compact && !pdf ? onCopyContact : undefined}
       />
       </div>
       )}

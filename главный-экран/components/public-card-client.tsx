@@ -101,6 +101,8 @@ export function PublicCardClient({
   const [notesReady, setNotesReady] = useState(() => Boolean(initialNotes) || deleted || inside);
   const [saveState, setSaveState] = useState<SaveState>(save ? "loading" : "ready");
   const [notice, setNotice] = useState<string | null>(null);
+  const [copyNotice, setCopyNotice] = useState<{ id: number; text: string } | null>(null);
+  const copyNoticeId = useRef(0);
   const [paintPdf, setPaintPdf] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [savePdfDoor, setSavePdfDoor] = useState(false);
@@ -303,6 +305,14 @@ export function PublicCardClient({
       deliveredNotes={notes}
       sidePad={sidePad}
       emptyPhotoShadow={inside}
+      onCopyContact={
+        inside
+          ? undefined
+          : (ok) => {
+              copyNoticeId.current += 1;
+              setCopyNotice({ id: copyNoticeId.current, text: ok ? "Copied" : "Could not copy" });
+            }
+      }
     />
   );
 
@@ -371,6 +381,9 @@ export function PublicCardClient({
       style={{ "--card-frame-top": "0px" } as CSSProperties}
     >
       {notice ? <SkyToast key={notice} text={notice} onDone={() => setNotice(null)} /> : null}
+      {copyNotice ? (
+        <SkyToast key={copyNotice.id} text={copyNotice.text} onDone={() => setCopyNotice(null)} />
+      ) : null}
       {preparing ? (
         <p className="pointer-events-none fixed top-1/2 left-1/2 z-40 max-w-[280px] -translate-x-1/2 -translate-y-1/2 bg-sky px-5 py-4 text-center t-body text-[var(--ink)]">
           Preparing PDF…

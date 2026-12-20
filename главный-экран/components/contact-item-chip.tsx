@@ -32,12 +32,19 @@ import {
   type CardZoneSection,
 } from "@/shared/services/card-zones";
 import { isAttachmentType } from "@/shared/services/portfolio-limits";
+import {
+  beginClipboardWrite,
+  publicContactCopyValue,
+  writeClipboardText,
+} from "@/shared/services/public-contact-copy";
 import { fileStatusLine, useUploadStatus } from "@/shared/store/upload-status";
 import type { ContactItem } from "@/shared/types";
 
 export type ContactItemChipSize = "browse" | "compact";
 
 const GRAB_IDLE_MS = 1500;
+const COPY_HOLD_MS = 500;
+const COPY_SLOP_PX = 10;
 
 /** Where a section sits once the held one has taken its new slot. */
 function placedIndex(index: number, from: number, to: number) {
@@ -292,6 +299,130 @@ function isHeaderRole(row: CardDisplayRow, zoneId?: CardZoneId) {
   return Boolean(row.item && isChoosableHeader(row.item, zoneId));
 }
 
+type CopyHold = {
+  pointerId: number;
+  x: number;
+  y: number;
+  text: string;
+  timer: number;
+  fired: boolean;
+  copied: boolean | null;
+  released: boolean;
+  pending: ReturnType<typeof beginClipboardWrite>;
+  scroller: HTMLElement | null;
+  onScroll: () => void;
+  move: (event: PointerEvent) => void;
+  up: (event: PointerEvent) => void;
+  cancel: (event: PointerEvent) => void;
+};
+
+/** Public card only. A 500 ms hold copies the row and the release does not open the link. */
+function usePublicCopyHold(copyText: string | null, onCopy?: (ok: boolean) => void) {
+  const suppressClick = useRef(false);
+  const hold = useRef<CopyHold | null>(null);
+  const onCopyRef = useRef(onCopy);
+  onCopyRef.current = onCopy;
+
+  const stop = (cancelWrite: boolean) => {
+    const current = hold.current;
+    if (!current) return;
+    window.clearTimeout(current.timer);
+    current.scroller?.removeEventListener("scroll", current.onScroll);
+    window.removeEventListener("pointermove", current.move);
+    window.removeEventListener("pointerup", current.up);
+    window.removeEventListener("pointercancel", current.cancel);
+    if (cancelWrite) current.pending?.reject();
+    hold.current = null;
+  };
+
+  const report = (current: CopyHold, ok: boolean) => {
+    current.copied = ok;
+    if (ok || current.released) onCopyRef.current?.(ok);
+  };
+
+  const finishCopy = async (current: CopyHold) => {
+    current.pending?.resolve(current.text);
+    let ok = current.pending ? await current.pending.done : false;
+    if (!ok) ok = await writeClipboardText(current.text);
+    if (!ok && current.released) ok = await writeClipboardText(current.text);
+    if (hold.current === current || current.released) report(current, ok);
+  };
+
+  useEffect(() => () => stop(true), []);
+
+  if (!copyText || !onCopy) return { suppressClick, handlers: {} };
+
+  return {
+    suppressClick,
+    handlers: {
+      onPointerDown: (event: ReactPointerEvent<HTMLAnchorElement>) => {
+        if (event.button !== 0) return;
+        suppressClick.current = false;
+        stop(true);
+        const scroller = event.currentTarget.closest(".compass-card-scroll");
+        const current: CopyHold = {
+          pointerId: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          text: copyText,
+          timer: 0,
+          fired: false,
+          copied: null,
+          released: false,
+          pending: beginClipboardWrite(),
+          scroller: scroller instanceof HTMLElement ? scroller : null,
+          onScroll: () => {
+            if (hold.current === current && !current.fired) stop(true);
+          },
+          move: (native) => {
+            if (hold.current !== current || native.pointerId !== current.pointerId || current.fired) return;
+            if (Math.hypot(native.clientX - current.x, native.clientY - current.y) > COPY_SLOP_PX) stop(true);
+          },
+          up: (native) => {
+            if (hold.current !== current || native.pointerId !== current.pointerId) return;
+            if (!current.fired) {
+              stop(true);
+              return;
+            }
+            suppressClick.current = true;
+            current.released = true;
+            const copied = current.copied;
+            stop(false);
+            if (copied === false) {
+              void writeClipboardText(current.text).then((ok) => onCopyRef.current?.(ok));
+            }
+          },
+          cancel: (native) => {
+            if (hold.current !== current || native.pointerId !== current.pointerId) return;
+            if (!current.fired) {
+              stop(true);
+              return;
+            }
+            suppressClick.current = true;
+            current.released = true;
+            if (current.copied === false) onCopyRef.current?.(false);
+            stop(false);
+          },
+        };
+        current.timer = window.setTimeout(() => {
+          if (hold.current !== current || current.fired) return;
+          current.fired = true;
+          suppressClick.current = true;
+          void finishCopy(current);
+        }, COPY_HOLD_MS);
+        hold.current = current;
+        current.scroller?.addEventListener("scroll", current.onScroll, { passive: true });
+        window.addEventListener("pointermove", current.move);
+        window.addEventListener("pointerup", current.up);
+        window.addEventListener("pointercancel", current.cancel);
+      },
+      onContextMenu: (event: MouseEvent<HTMLAnchorElement>) => {
+        event.preventDefault();
+      },
+    },
+  };
+}
+
 function EditorialValue({
   row,
   onChooseHeader,
@@ -300,6 +431,7 @@ function EditorialValue({
   canvas = false,
   zoneId,
   ownerTap,
+  onCopyContact,
 }: {
   row: CardDisplayRow;
   onChooseHeader?: (itemId: string) => void;
@@ -312,8 +444,12 @@ function EditorialValue({
   zoneId?: CardZoneId;
   /** Owner showcase: run the tap after a short wait, so a second tap can take the row instead. */
   ownerTap?: (event: MouseEvent, run: () => void) => void;
+  /** Public web card only. A hold copies this row. Absent everywhere else. */
+  onCopyContact?: (ok: boolean) => void;
 }) {
   const itemId = row.item?.id;
+  const copyText = onCopyContact && row.item ? publicContactCopyValue(row.item) : null;
+  const copyHold = usePublicCopyHold(copyText, onCopyContact);
   const fileStatus = useUploadStatus((state) => (itemId ? state.byItem[itemId] : undefined));
   const statusLine =
     onRetryFile && row.item && isAttachmentType(row.item.type) ? fileStatusLine(fileStatus, row.url) : null;
@@ -377,7 +513,14 @@ function EditorialValue({
         href={row.url}
         target="_blank"
         rel="noopener noreferrer"
+        {...copyHold.handlers}
         onClick={(event) => {
+          if (copyHold.suppressClick.current) {
+            copyHold.suppressClick.current = false;
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
           if (!ownerTap) {
             holdFileInApp(event, row);
             return;
@@ -435,6 +578,7 @@ export function ContactItemChipList({
   onOpenLine,
   onArrangeChange,
   leaveArrangeRef,
+  onCopyContact,
 }: {
   items: ContactItem[];
   size: ContactItemChipSize;
@@ -467,6 +611,8 @@ export function ContactItemChipList({
   /** The card bar shows Done while this is on. The floating button is gone. */
   onArrangeChange?: (active: boolean) => void;
   leaveArrangeRef?: { current: (() => void) | null };
+  /** Public web card only. A hold copies the contact or the original link. */
+  onCopyContact?: (ok: boolean) => void;
 }) {
   const compact = size === "compact";
   const listRef = useRef<HTMLDivElement>(null);
@@ -1309,6 +1455,7 @@ export function ContactItemChipList({
                             zoneId={zone.id}
                             canvas={zone.id === "about"}
                             ownerTap={onOpenLine ? ownerTap : undefined}
+                            onCopyContact={onCopyContact}
                           />
                         </div>
                         {arranging ? (
