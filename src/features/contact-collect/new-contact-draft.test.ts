@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   clearContactDraft,
+  clearDraftPhoto,
   contactDraftIsEmpty,
   contactDraftKey,
   parseContactDraft,
+  pickDraftPhoto,
   readContactDraft,
+  settleDraftPhoto,
+  storedDraftPhoto,
   writeContactDraft,
   type ContactDraftRecord,
 } from "./new-contact-draft.ts";
@@ -110,4 +114,36 @@ test("a broken record is dropped, and a bad photo does not drop the text", () =>
   const read = readContactDraft(ADA);
   assert.equal(read?.note, "kept");
   assert.equal(read?.photo, null);
+});
+
+test("a later photo pick replaces the earlier one, and a failed pick does not keep it", () => {
+  const photoA = "data:image/jpeg;base64,QQ==";
+  const photoB = "data:image/jpeg;base64,Qg==";
+  const photoC = "data:image/jpeg;base64,Qw==";
+
+  let phase = storedDraftPhoto(photoA, 1);
+  phase = pickDraftPhoto(2);
+  phase = settleDraftPhoto(phase, 2, photoB);
+  assert.equal(phase.status, "ready");
+  if (phase.status === "ready") assert.equal(phase.photo, photoB);
+
+  phase = storedDraftPhoto(photoA, 1);
+  phase = pickDraftPhoto(2);
+  phase = settleDraftPhoto(phase, 2, null);
+  assert.equal(phase.status, "failed");
+
+  phase = pickDraftPhoto(1);
+  phase = settleDraftPhoto(phase, 1, photoA);
+  phase = pickDraftPhoto(2);
+  phase = pickDraftPhoto(3);
+  const lateB = settleDraftPhoto(phase, 2, photoB);
+  assert.equal(lateB.status, "pending");
+  if (lateB.status === "pending") assert.equal(lateB.ticket, 3);
+  phase = settleDraftPhoto(lateB, 3, photoC);
+  assert.equal(phase.status, "ready");
+  if (phase.status === "ready") assert.equal(phase.photo, photoC);
+
+  phase = clearDraftPhoto();
+  phase = settleDraftPhoto(phase, 3, photoA);
+  assert.equal(phase.status, "empty");
 });

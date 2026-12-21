@@ -27,23 +27,14 @@ import {
   CONTACT_LINK_LIMIT,
   CONTACT_LINK_MAX,
 } from "@/features/contact-collect/contact-files";
-import { EarlySwapSheet } from "@/features/contact-collect/early-swap-sheet";
-import {
-  clearDraftPhoto,
-  earlyLinkMatches,
-  earlySwapBlocked,
-  pickDraftPhoto,
-  planEarlyLeave,
-  settleDraftPhoto,
-  storedDraftPhoto,
-} from "@/features/contact-collect/early-swap";
-import { earlyLineAddress, type EarlyChannel } from "@/features/contact-collect/pushback";
 import {
   clearContactDraft,
-  commitContactDraft,
+  clearDraftPhoto,
   contactDraftIsEmpty,
+  pickDraftPhoto,
   readContactDraft,
-  sameStoredDraft,
+  settleDraftPhoto,
+  storedDraftPhoto,
   writeContactDraft,
   type ContactDraftRecord,
 } from "@/features/contact-collect/new-contact-draft";
@@ -335,16 +326,8 @@ export function NewContactForm({
   readingRef.current = reading;
   const scrollRef = useRef<HTMLDivElement>(null);
   const photoTicket = useRef(0);
-  const earlyOpenSeq = useRef(0);
-  const earlyFocus = useRef<HTMLElement | null>(null);
-  const heldDraft = useRef<string | null>(null);
-  const navigationLock = useRef<"save" | "early" | null>(null);
+  const navigationLock = useRef<"save" | null>(null);
   const draftPhotoPhase = useRef(storedDraftPhoto(null));
-  const [early, setEarly] = useState<{ lineId: string; channel: EarlyChannel; openId: number } | null>(null);
-  const busyRef = useRef(false);
-  const uploadingRef = useRef(false);
-  busyRef.current = busy;
-  uploadingRef.current = uploading;
   const persistDraftRef = useRef(true);
   const [draftReady, setDraftReady] = useState(false);
   const draftRef = useRef({ name, position, company, note, lines });
@@ -496,12 +479,9 @@ export function NewContactForm({
       if (!persistDraftRef.current) return;
       const record = draftRecordRef.current;
       if (contactDraftIsEmpty(record)) {
-        heldDraft.current = null;
         clearContactDraft(ownerId);
         return;
       }
-      if (sameStoredDraft(heldDraft.current, record)) return;
-      heldDraft.current = null;
       writeContactDraft(ownerId, record);
     };
     flush();
@@ -511,27 +491,6 @@ export function NewContactForm({
       flush();
     };
   }, [draftReady, editing, ownerId, draftRecord]);
-
-  useEffect(() => {
-    const close = () => {
-      if (navigationLock.current === "early") navigationLock.current = null;
-      setEarly(null);
-    };
-    window.addEventListener("pageshow", close);
-    return () => window.removeEventListener("pageshow", close);
-  }, []);
-
-  const seenOwner = useRef(ownerId);
-  useEffect(() => {
-    if (seenOwner.current === ownerId) return;
-    seenOwner.current = ownerId;
-    setEarly(null);
-  }, [ownerId]);
-
-  useEffect(() => {
-    if (!early) return;
-    if (!earlyLineAddress(lines, early.lineId, early.channel)) setEarly(null);
-  }, [early, lines]);
 
   useEffect(() => {
     let gone = false;
@@ -873,9 +832,7 @@ export function NewContactForm({
     };
   }, []);
 
-  const toggleFlag = (id: string, flag: LineFlag, node: HTMLButtonElement) => {
-    const line = lines.find((item) => item.id === id);
-    const turningOn = Boolean(line && !line.flags.includes(flag));
+  const toggleFlag = (id: string, flag: LineFlag) => {
     setLines((current) =>
       current.map((item) => {
         if (item.id !== id) return item;
@@ -883,16 +840,6 @@ export function NewContactForm({
         return { ...item, flags };
       }),
     );
-    if (!turningOn || editing || !ownerId) return;
-    if (readingRef.current || voicePhaseRef.current !== "idle" || scanning) return;
-    if (earlySwapBlocked({ busy: busyRef.current, uploading: uploadingRef.current, navigating: navigationLock.current !== null })) {
-      return;
-    }
-    const channel: EarlyChannel = flag === "wa" ? "whatsapp" : "telegram";
-    if (!earlyLineAddress(lines, id, channel)) return;
-    earlyFocus.current = node;
-    earlyOpenSeq.current += 1;
-    setEarly({ lineId: id, channel, openId: earlyOpenSeq.current });
   };
 
   const save = async (event: FormEvent) => {
@@ -999,7 +946,6 @@ export function NewContactForm({
       }
       if (!initial && ownerId) {
         persistDraftRef.current = false;
-        heldDraft.current = null;
         clearContactDraft(ownerId);
       }
       const createdId = typeof saved?.contact?.id === "string" ? saved.contact.id : "";
@@ -1024,8 +970,6 @@ export function NewContactForm({
   const resetForm = () => {
     photoTicket.current += 1;
     draftPhotoPhase.current = clearDraftPhoto();
-    heldDraft.current = null;
-    setEarly(null);
     draftRecordRef.current = {
       name: "",
       position: "",
@@ -1255,10 +1199,10 @@ export function NewContactForm({
           />
           {isIntlPhone(line.value) ? (
             <div className="flex flex-wrap gap-2">
-              <FlagButton on={line.flags.includes("wa")} onPress={(node) => toggleFlag(line.id, "wa", node)}>
+              <FlagButton on={line.flags.includes("wa")} onPress={() => toggleFlag(line.id, "wa")}>
                 WhatsApp
               </FlagButton>
-              <FlagButton on={line.flags.includes("tg")} onPress={(node) => toggleFlag(line.id, "tg", node)}>
+              <FlagButton on={line.flags.includes("tg")} onPress={() => toggleFlag(line.id, "tg")}>
                 Telegram
               </FlagButton>
             </div>
@@ -1421,30 +1365,6 @@ export function NewContactForm({
     </>
   );
 
-  const leaveEarly = (href: string): { ok: true } | { ok: false; error: string } => {
-    if (!early || !ownerId) return { ok: false, error: "Could not prepare the link." };
-    const address = earlyLineAddress(lines, early.lineId, early.channel);
-    const link = address && earlyLinkMatches(early.channel, address, href) ? href : null;
-    const decision = planEarlyLeave({
-      href: link,
-      busy: busyRef.current,
-      uploading: uploadingRef.current,
-      navigating: navigationLock.current !== null,
-      photo: draftPhotoPhase.current,
-      commit: (photo) => {
-        const saving = { ...draftRecordRef.current, photo };
-        draftRecordRef.current = saving;
-        return commitContactDraft(ownerId, saving);
-      },
-    });
-    if (!decision.leave) return { ok: false, error: decision.error };
-    navigationLock.current = "early";
-    heldDraft.current = decision.payload;
-    setEarly(null);
-    window.location.assign(decision.href);
-    return { ok: true };
-  };
-
   if (editing) {
     return (
       <main className="compass-main flex h-dvh flex-col overflow-hidden bg-white text-[var(--ink)]">
@@ -1514,19 +1434,6 @@ export function NewContactForm({
           }
         />
       </form>
-      {ownerId ? (
-        <EarlySwapSheet
-          open={early !== null}
-          ownerId={ownerId}
-          lineId={early?.lineId ?? ""}
-          lineValue={early ? (lines.find((line) => line.id === early.lineId)?.value ?? "") : ""}
-          channel={early?.channel ?? "whatsapp"}
-          openId={early?.openId ?? 0}
-          returnFocus={earlyFocus}
-          onClose={() => setEarly(null)}
-          onLeave={leaveEarly}
-        />
-      ) : null}
       {scanning ? (
         <QrScanner
           onClose={() => setScanning(false)}

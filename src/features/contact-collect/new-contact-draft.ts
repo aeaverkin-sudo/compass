@@ -123,45 +123,31 @@ export function readContactDraft(ownerId: string): ContactDraftRecord | null {
   }
 }
 
-/** The exact text `commitContactDraft` stores. Null when the record is not a draft. */
-export function contactDraftPayload(draft: ContactDraftRecord): string | null {
-  const normalized = parseContactDraft(JSON.stringify(draft));
-  if (!normalized) return null;
-  return JSON.stringify(normalized);
+/** The photo that may be written into the draft. A failed pick is not the previous one. */
+export type DraftPhotoPhase =
+  | { status: "empty" }
+  | { status: "pending"; ticket: number }
+  | { status: "ready"; ticket: number; photo: string }
+  | { status: "failed"; ticket: number };
+
+export function storedDraftPhoto(photo: string | null, ticket = 0): DraftPhotoPhase {
+  if (photo?.startsWith("data:image/")) return { status: "ready", ticket, photo };
+  return { status: "empty" };
 }
 
-/** True when this draft is still the verified copy. A later edit is not. */
-export function sameStoredDraft(held: string | null, draft: ContactDraftRecord) {
-  if (!held) return false;
-  return contactDraftPayload(draft) === held;
+export function pickDraftPhoto(ticket: number): DraftPhotoPhase {
+  return { status: "pending", ticket };
 }
 
-type DraftStore = {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-};
+export function clearDraftPhoto(): DraftPhotoPhase {
+  return { status: "empty" };
+}
 
-/**
- * Store the whole draft, including the photo, or leave storage untouched.
- * Unlike `writeContactDraft`, a full store that does not fit is a failure.
- */
-export function commitContactDraft(
-  ownerId: string,
-  draft: ContactDraftRecord,
-  store?: DraftStore | null,
-): { ok: true; payload: string } | { ok: false } {
-  const storage = store === undefined ? browserStorage() : store;
-  if (!storage || !ownerId) return { ok: false };
-  const payload = contactDraftPayload(draft);
-  if (!payload) return { ok: false };
-  const key = contactDraftKey(ownerId);
-  try {
-    storage.setItem(key, payload);
-    if (storage.getItem(key) !== payload) return { ok: false };
-  } catch {
-    return { ok: false };
-  }
-  return { ok: true, payload };
+/** Only the prepare that is still the current pick can settle it. */
+export function settleDraftPhoto(current: DraftPhotoPhase, ticket: number, stored: string | null): DraftPhotoPhase {
+  if (current.status !== "pending" || current.ticket !== ticket) return current;
+  if (!stored?.startsWith("data:image/")) return { status: "failed", ticket };
+  return { status: "ready", ticket, photo: stored };
 }
 
 export function writeContactDraft(ownerId: string, draft: ContactDraftRecord) {
