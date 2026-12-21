@@ -72,8 +72,8 @@ export function parseExternalContact(body: unknown): ParsedContact {
   if (!body || typeof body !== "object") return { ok: false, error: "Expected a contact." };
   const record = body as Record<string, unknown>;
 
-  if (typeof record.displayName !== "string" || !record.displayName.trim()) {
-    return { ok: false, error: "Add a name." };
+  if (typeof record.displayName !== "string") {
+    return { ok: false, error: "Add a contact." };
   }
   const displayName = record.displayName.trim();
   if (displayName.length > NAME_MAX) return { ok: false, error: "The name is too long." };
@@ -139,6 +139,9 @@ export function parseExternalContact(body: unknown): ParsedContact {
     lines.push(flags.length > 0 ? { value, type, flags } : { value, type });
   }
   if (lines.length > LINES_MAX) return { ok: false, error: "Too many contact lines." };
+  if (lines.length === 0) {
+    return { ok: false, error: "Add a contact." };
+  }
 
   let about: string | undefined;
   if (Object.prototype.hasOwnProperty.call(record, "about")) {

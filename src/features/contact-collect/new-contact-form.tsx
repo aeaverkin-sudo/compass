@@ -434,7 +434,8 @@ export function NewContactForm({
       photoId,
       keptPhoto,
     }) !== openedContact.current;
-  const ready = name.trim().length > 0 && !busy && !reading && !uploading && (!editing || contactEdited);
+  const hasContact = lines.some((line) => line.value.trim().length > 0);
+  const ready = hasContact && !busy && !reading && !uploading && (!editing || contactEdited);
   const headerTitle =
     headerField === "position" && position.trim()
       ? position.trim()
@@ -897,7 +898,8 @@ export function NewContactForm({
   const save = async (event: FormEvent) => {
     event.preventDefault();
     const displayName = name.trim();
-    if (!displayName || busy || uploading) return;
+    if (busy || uploading) return;
+    if (!lines.some((line) => line.value.trim())) return;
     if (editing && !contactEdited) return;
     const formHasExtras =
       webLinks.some((row) => row.value.trim()) ||

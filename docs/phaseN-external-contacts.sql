@@ -21,7 +21,6 @@ create table if not exists public.external_contacts (
   pushback_at         timestamptz,
   pushback_channel    text check (pushback_channel in ('email', 'whatsapp', 'telegram')),
   pushback_card_id    uuid references public.cards(id) on delete set null,
-  constraint external_contacts_name_present check (btrim(display_name) <> ''),
   constraint external_contacts_name_len check (char_length(display_name) <= 120),
   constraint external_contacts_position_len check (char_length(position) <= 160),
   constraint external_contacts_company_len check (char_length(company) <= 160),
