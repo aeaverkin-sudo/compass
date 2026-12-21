@@ -45,7 +45,15 @@ function useSwapPortfolios() {
   });
 }
 
-export function PushbackScreen({ contact, fresh }: { contact: ExternalContact; fresh: boolean }) {
+export function PushbackScreen({
+  contact,
+  fresh,
+  backToNetwork = false,
+}: {
+  contact: ExternalContact;
+  fresh: boolean;
+  backToNetwork?: boolean;
+}) {
   const router = useRouter();
   const cards = useSwapPortfolios();
   const targets = pushTargets(contact.lines);
@@ -111,6 +119,10 @@ export function PushbackScreen({ contact, fresh }: { contact: ExternalContact; f
     dropMark();
     if (fresh) {
       router.replace(`/network?added=${encodeURIComponent(contact.displayName.trim() || "Contact")}`);
+      return;
+    }
+    if (backToNetwork) {
+      router.replace("/network");
       return;
     }
     router.replace(`/network/x/${contact.id}`);
@@ -284,7 +296,7 @@ export function PushbackScreen({ contact, fresh }: { contact: ExternalContact; f
   return (
     <main className="compass-main flex flex-col overflow-hidden bg-white text-[var(--ink)]">
       <div className="min-h-0 flex-1 overflow-y-auto px-[var(--gutter)] pb-[max(24px,env(safe-area-inset-bottom))]">
-        <ScreenHeader title="Swap" fallbackHref={fresh ? "/network" : `/network/x/${contact.id}`} />
+        <ScreenHeader title="Swap" fallbackHref={fresh || backToNetwork ? "/network" : `/network/x/${contact.id}`} />
         <section className={SECTION}>
           <div className="min-w-0">
             <SectionNumber value="01" />

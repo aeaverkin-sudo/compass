@@ -953,8 +953,8 @@ export function NewContactForm({
         initial
           ? `/network/x/${initial.id}`
           : createdId
-            ? `/network/x/${createdId}/push?new=1`
-            : `/network?added=${encodeURIComponent(displayName)}`,
+            ? `/network?shareBack=${encodeURIComponent(createdId)}`
+            : "/network",
       );
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save the contact.");

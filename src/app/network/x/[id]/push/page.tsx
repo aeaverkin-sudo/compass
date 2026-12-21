@@ -8,7 +8,7 @@ export default async function PushbackPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ new?: string }>;
+  searchParams: Promise<{ new?: string; back?: string }>;
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const owner = await requireOwnerId();
@@ -17,5 +17,5 @@ export default async function PushbackPage({
   const loaded = await readExternalContact(owner.id, id);
   if (!loaded.ok) notFound();
   if (loaded.contact.pushbackAt) redirect(`/network/x/${id}`);
-  return <PushbackScreen contact={loaded.contact} fresh={query.new === "1"} />;
+  return <PushbackScreen contact={loaded.contact} fresh={query.new === "1"} backToNetwork={query.back === "network"} />;
 }

@@ -39,6 +39,9 @@ import { shareBackOffer } from "@/shared/lib/share-back-offer";
 import { forgetShareBack, sendShareBack, SWAP_CLOSED, SWAP_CLOSED_HOLD_MS, useShareBack } from "@/shared/lib/share-back-send";
 import { SharePick, useNamedShareCards, type SharePickCard } from "@/shared/components/share-pick";
 import { MainTabs } from "@main/components/main-tabs";
+import { useAppStore } from "@/shared/store/app-store";
+import { shareBackContactId, shareBackVisible } from "@/app/network/share-back-offer";
+import type { ExternalLine } from "@/features/contact-collect/types";
 
 type SortMode = "recent" | "alphabet";
 
@@ -64,6 +67,8 @@ type Contact = {
   collected?: boolean;
   /** A collected contact already sent a portfolio back. */
   pushed?: boolean;
+  /** Kept in memory for the one-time SHARE BACK check. Not written to the list cache. */
+  lines?: ExternalLine[];
 };
 
 const HOLD_MS = 500;
@@ -111,7 +116,21 @@ type CollectedWire = {
   createdAt?: unknown;
   searchText?: unknown;
   pushbackAt?: unknown;
+  lines?: unknown;
 };
+
+function collectedLines(value: unknown): ExternalLine[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const row = item as { value?: unknown; type?: unknown; flags?: unknown };
+    if (typeof row.value !== "string") return [];
+    const flags = Array.isArray(row.flags)
+      ? row.flags.filter((flag): flag is "wa" | "tg" => flag === "wa" || flag === "tg")
+      : [];
+    return [{ value: row.value, type: typeof row.type === "string" ? row.type : "", ...(flags.length > 0 ? { flags } : {}) }];
+  });
+}
 
 function collectedContact(row: CollectedWire): Contact | null {
   if (typeof row.id !== "string" || typeof row.displayName !== "string") return null;
@@ -127,12 +146,26 @@ function collectedContact(row: CollectedWire): Contact | null {
     searchText: foldSearch(typeof row.searchText === "string" ? row.searchText : row.displayName),
     collected: true,
     pushed: typeof row.pushbackAt === "string" && row.pushbackAt.length > 0,
+    lines: collectedLines(row.lines),
   };
+}
+
+function withoutLines(contact: Contact): Contact {
+  if (!contact.lines) return contact;
+  const rest = { ...contact };
+  delete rest.lines;
+  return rest;
 }
 
 type HoldMenu = { id: string; top: number; left: number; width: number; confirmDelete: boolean; picking: boolean };
 
-export function NetworkScreen({ addedName = null }: { addedName?: string | null }) {
+export function NetworkScreen({
+  addedName = null,
+  shareBackId = null,
+}: {
+  addedName?: string | null;
+  shareBackId?: string | null;
+}) {
   const router = useRouter();
   const [contacts, setContacts] = useState<Contact[] | null>(() => recallAnswer<Contact[]>(CONTACTS_KEY));
   const [query, setQuery] = useState("");
@@ -141,10 +174,15 @@ export function NetworkScreen({ addedName = null }: { addedName?: string | null 
   const [pickUp, setPickUp] = useState(false);
   const shareCards = useNamedShareCards();
   const cardsReady = useCardsHydrated();
+  const cards = useAppStore((state) => state.cards);
+  const incomingOffer = shareBackContactId(shareBackId);
+  const [offerId, setOfferId] = useState<string | null>(incomingOffer);
+  const [listReady, setListReady] = useState(false);
   const [notice, setNotice] = useState<string | null>(
-    addedName ? `${addedName} — just added to your contacts` : null,
+    addedName && !incomingOffer ? `${addedName} — just added to your contacts` : null,
   );
   const ownerId = useRef<string | null>(null);
+  const offerOwner = useRef<string | null>(null);
   const inFlight = useRef(new Set<string>());
   const plaqueRef = useRef<HTMLDivElement>(null);
   const arming = useRef(false);
@@ -184,6 +222,7 @@ export function NetworkScreen({ addedName = null }: { addedName?: string | null 
           if (probeBody.available === false) {
             setCanCollect(false);
             collected = [];
+            setListReady(true);
           } else if (probeBody.available === true) {
             setCanCollect(true);
             collected = Array.isArray(probeBody.contacts)
@@ -192,6 +231,7 @@ export function NetworkScreen({ addedName = null }: { addedName?: string | null 
                   return contact ? [contact] : [];
                 })
               : [];
+            setListReady(true);
           }
         }
       } catch {
@@ -212,8 +252,23 @@ export function NetworkScreen({ addedName = null }: { addedName?: string | null 
     clearNewContact();
     void load();
     void createBrowserSupabaseClient().auth.getSession().then(({ data }) => {
-      ownerId.current = data.session?.user.id ?? null;
+      const next = data.session?.user.id ?? null;
+      ownerId.current = next;
+      if (!next) {
+        setOfferId(null);
+        return;
+      }
+      if (offerOwner.current && offerOwner.current !== next) setOfferId(null);
+      else offerOwner.current = next;
     });
+    const { data } = createBrowserSupabaseClient().auth.onAuthStateChange((_event, session) => {
+      const next = session?.user.id ?? null;
+      if (!next) return;
+      ownerId.current = next;
+      if (offerOwner.current && offerOwner.current !== next) setOfferId(null);
+      offerOwner.current = next;
+    });
+    return () => data.subscription.unsubscribe();
   }, [load]);
 
   useEffect(() => {
@@ -273,16 +328,16 @@ export function NetworkScreen({ addedName = null }: { addedName?: string | null 
         contacts
           .filter((contact) => !decisions.gone.has(contact.id))
           .map((contact) =>
-            decisions.accepting.has(contact.id) ? { ...contact, state: "active" as const } : contact,
+            withoutLines(decisions.accepting.has(contact.id) ? { ...contact, state: "active" as const } : contact),
           ),
       );
     }
   }, [contacts, decisions]);
 
-  useEffect(() => {
-    if (!addedName) return;
+  useLayoutEffect(() => {
+    if (!addedName && !shareBackId) return;
     window.history.replaceState(null, "", "/network");
-  }, [addedName]);
+  }, [addedName, shareBackId]);
 
   const book = useMemo(
     () => (contacts ?? []).filter((contact) => !decisions.gone.has(contact.id)),
@@ -411,6 +466,21 @@ export function NetworkScreen({ addedName = null }: { addedName?: string | null 
   };
 
   const requestMenu = menuContact ? isRequest(menuContact, decisions.accepting) : false;
+  const offerContact = offerId ? (contacts ?? []).find((contact) => contact.id === offerId) ?? null : null;
+  const showShareBack = shareBackVisible({
+    offerId,
+    contactId: offerContact?.id ?? "",
+    collected: offerContact?.collected,
+    pushed: offerContact?.pushed,
+    lines: offerContact?.lines,
+    listReady,
+    cardsReady,
+    cards,
+  });
+  const openShareBack = (id: string) => {
+    setOfferId(null);
+    router.push(`/network/x/${id}/push?back=network`);
+  };
 
   return (
     <main
@@ -482,7 +552,12 @@ export function NetworkScreen({ addedName = null }: { addedName?: string | null 
               <p className={`m-0 pb-1 ${ZONE_LABEL}`}>Shared their card with you</p>
               <ul>
                 {requests.map((contact) => (
-                  <ContactRow key={contact.id} contact={contact} veiled onHold={(box) => openMenu(contact, box)} />
+                  <ContactRow
+                    key={contact.id}
+                    contact={contact}
+                    veiled
+                    onHold={(box) => openMenu(contact, box)}
+                  />
                 ))}
               </ul>
             </section>
@@ -505,9 +580,19 @@ export function NetworkScreen({ addedName = null }: { addedName?: string | null 
             </section>
           ) : people.length > 0 ? (
             sort === "alphabet" ? (
-              <AlphabetList contacts={people} onHold={openMenu} />
+              <AlphabetList
+                contacts={people}
+                onHold={openMenu}
+                shareBackId={showShareBack ? offerId : null}
+                onShareBack={openShareBack}
+              />
             ) : (
-              <FlatList contacts={groupAccepted(people)} onHold={openMenu} />
+              <FlatList
+                contacts={groupAccepted(people)}
+                onHold={openMenu}
+                shareBackId={showShareBack ? offerId : null}
+                onShareBack={openShareBack}
+              />
             )
           ) : null}
         </div>
@@ -692,9 +777,13 @@ function groupAccepted(contacts: Contact[]) {
 function AlphabetList({
   contacts,
   onHold,
+  shareBackId,
+  onShareBack,
 }: {
   contacts: Contact[];
   onHold: (contact: Contact, box: DOMRect) => void;
+  shareBackId: string | null;
+  onShareBack: (id: string) => void;
 }) {
   const groups = new Map<string, Contact[]>();
   for (const contact of contacts) {
@@ -719,6 +808,8 @@ function AlphabetList({
                   key={contact.id}
                   contact={contact}
                   divider={row < rows.length - 1}
+                  shareBack={contact.id === shareBackId}
+                  onShareBack={() => onShareBack(contact.id)}
                   onHold={(box) => onHold(contact, box)}
                 />
               ))}
@@ -733,9 +824,13 @@ function AlphabetList({
 function FlatList({
   contacts,
   onHold,
+  shareBackId,
+  onShareBack,
 }: {
   contacts: { key: string; label: string; contacts: Contact[] }[];
   onHold: (contact: Contact, box: DOMRect) => void;
+  shareBackId: string | null;
+  onShareBack: (id: string) => void;
 }) {
   return (
     <>
@@ -748,7 +843,13 @@ function FlatList({
           ) : null}
           <ul>
             {group.contacts.map((contact) => (
-              <ContactRow key={contact.id} contact={contact} onHold={(box) => onHold(contact, box)} />
+              <ContactRow
+                key={contact.id}
+                contact={contact}
+                shareBack={contact.id === shareBackId}
+                onShareBack={() => onShareBack(contact.id)}
+                onHold={(box) => onHold(contact, box)}
+              />
             ))}
           </ul>
         </section>
@@ -762,12 +863,16 @@ function ContactRow({
   onHold,
   veiled = false,
   divider = true,
+  shareBack = false,
+  onShareBack,
 }: {
   contact: Contact;
   onHold: (box: DOMRect) => void;
   veiled?: boolean;
   /** Alphabet hides this on the last row of a letter. The next letter's line is the divider. */
   divider?: boolean;
+  shareBack?: boolean;
+  onShareBack?: () => void;
 }) {
   const decisions = useConnectionDecisions();
   const removing = decisions.removing.has(contact.id);
@@ -784,8 +889,9 @@ function ContactRow({
     );
   }
   const line = metaLine(contact);
-  const rowClass =
-    "press flex min-w-0 flex-1 items-center gap-3 py-3 text-inherit no-underline select-none [-webkit-touch-callout:none]";
+  const rowClass = shareBack
+    ? "press flex min-w-0 flex-1 items-center gap-3 pt-3 pb-1 text-inherit no-underline select-none [-webkit-touch-callout:none]"
+    : "press flex min-w-0 flex-1 items-center gap-3 py-3 text-inherit no-underline select-none [-webkit-touch-callout:none]";
   const point = {
     ...longPress,
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
@@ -817,6 +923,16 @@ function ContactRow({
       >
         {body}
       </Link>
+      {shareBack ? (
+        <button
+          type="button"
+          onClick={onShareBack}
+          className="press block min-h-11 w-full border-0 bg-white pt-1 pb-3 pl-14 text-left t-caps font-semibold text-[var(--ink)] shadow-none [-webkit-tap-highlight-color:transparent]"
+          style={{ fontWeight: 600 }}
+        >
+          SHARE BACK ↗
+        </button>
+      ) : null}
     </li>
   );
 }
