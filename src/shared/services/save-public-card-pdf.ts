@@ -144,10 +144,8 @@ function previewPdf(file: File) {
   );
 }
 
-export type CardShareChoice = "link";
-
 /**
- * Owner share. Call from the menu item's click so `navigator.share` stays in that tap.
+ * Owner share. Call from the share icon's click so `navigator.share` stays in that tap.
  * The sheet carries the live link.
  * Resolves true when the link was handed off. Cancel resolves false.
  */
