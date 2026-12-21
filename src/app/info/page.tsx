@@ -67,9 +67,9 @@ const SECTIONS: Section[] = [
     lines: [
       "Network is your address book. It keeps the portfolios you scan or accept and the contacts you add yourself.",
       "Tap a name to open a portfolio or contact.",
-      "Tap + to add a contact. You can type their details or use Voice or Scan.",
-      "Hold Voice and say their details. Let go when you're done.",
-      "Tap Scan to read a QR code. To photograph a business card or name badge, tap Scan, then Snap.",
+      "Tap + to add a contact. You can type their details or use Hold to talk or Tap to scan.",
+      "Use Hold to talk: keep holding, say their details, then let go.",
+      "Use Tap to scan to read a QR code. To photograph a business card or name badge, open Tap to scan, then Snap.",
       "Check the details, then tap Save.",
       "After you save a contact, tap Swap when available. Choose a portfolio and send it from your email or chat app.",
       "Open an ADED card you scanned and tap Swap to share one of your portfolios back in ADED.",

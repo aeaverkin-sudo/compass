@@ -75,7 +75,10 @@ function fitNoteField(node: HTMLTextAreaElement, limited: boolean) {
   node.style.overflowY = limited && node.scrollHeight > max + 1 ? "auto" : "hidden";
 }
 const GHOST_CREATE =
-  "press flex min-h-11 flex-1 items-center justify-center gap-2 border-0 bg-white t-caps text-[var(--ink)] shadow-[0_10px_22px_rgba(20,20,20,0.14)] [-webkit-tap-highlight-color:transparent]";
+  "press flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 border-0 bg-white t-caps text-[var(--ink)] shadow-[0_10px_22px_rgba(20,20,20,0.14)] [-webkit-tap-highlight-color:transparent]";
+/** t-caps sets 0.12em. Both labels use the same tighter tracking so Hold to talk stays on one line at 320px. */
+const GHOST_CREATE_TRACK = { letterSpacing: "0.04em" } as const;
+const GHOST_CREATE_LABEL = "whitespace-nowrap";
 const SAVE_BAND =
   "flex h-full min-h-11 items-center justify-center border-0 bg-transparent p-0 t-band uppercase disabled:text-[var(--grey)] [-webkit-tap-highlight-color:transparent]";
 type Line = { id: string; value: string; flags: LineFlag[]; marked: boolean };
@@ -1323,13 +1326,14 @@ export function NewContactForm({
       ) : null}
       {editing ? null : (
         <div className="mt-[18px] flex gap-3">
-          <button type="button" className={GHOST_CREATE} onClick={() => setScanning(true)}>
+          <button type="button" className={GHOST_CREATE} style={GHOST_CREATE_TRACK} onClick={() => setScanning(true)}>
             <Scan className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
-            Scan
+            <span className={GHOST_CREATE_LABEL}>Tap to scan</span>
           </button>
           <button
             type="button"
             className={cn(GHOST_CREATE, voicePhase === "recording" && "bg-sky", voiceLimited && "text-[var(--grey)]")}
+            style={GHOST_CREATE_TRACK}
             aria-pressed={voicePhase === "recording"}
             aria-disabled={voiceLimited}
             onPointerDown={beginVoice}
@@ -1346,7 +1350,7 @@ export function NewContactForm({
             ) : (
               <>
                 <Mic className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
-                Voice
+                <span className={GHOST_CREATE_LABEL}>Hold to talk</span>
               </>
             )}
           </button>

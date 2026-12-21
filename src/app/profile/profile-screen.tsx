@@ -525,7 +525,7 @@ export function ProfileScreen() {
                               onClick={() => putInWallet(card.id)}
                               className="mt-1 border-0 bg-transparent p-0 t-label underline"
                             >
-                              PUT IN WALLET
+                              ADD TO WALLET
                             </button>
                           )}
                           <button

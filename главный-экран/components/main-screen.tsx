@@ -116,6 +116,7 @@ function CardDeck({
   composeOnMount,
   openZone,
   openItemId,
+  editFromTop,
   openAddRef,
   onComposingChange,
   shareFootnote,
@@ -139,6 +140,8 @@ function CardDeck({
   composeOnMount: boolean;
   openZone: string | null;
   openItemId: string | null;
+  /** Bumped only by Edit info, so that entry opens the editor at the top. */
+  editFromTop: number;
   openAddRef: RefObject<(() => void) | null>;
   onComposingChange: (open: boolean) => void;
   shareFootnote: (card: Card) => ReactNode;
@@ -176,6 +179,7 @@ function CardDeck({
       composeOnMount={composeOnMount}
       openZone={openZone}
       openItemId={openItemId}
+      editFromTop={editFromTop}
       openAddRef={openAddRef}
       onComposingChange={onComposingChange}
       shareFootnote={shareFootnote}
@@ -219,6 +223,7 @@ export function MainScreen() {
   const [composeOnMount, setComposeOnMount] = useState(false);
   const [openZone, setOpenZone] = useState<string | null>(null);
   const [openItemId, setOpenItemId] = useState<string | null>(null);
+  const [editFromTop, setEditFromTop] = useState(0);
   const [removeOpen, setRemoveOpen] = useState(false);
   const {
     open: renameOpen,
@@ -561,6 +566,7 @@ export function MainScreen() {
     setComposeOnMount(false);
     setOpenZone(null);
     setOpenItemId(null);
+    setEditFromTop((tick) => tick + 1);
     setEditing(true);
     if (cardId) rememberEdit(cardId);
   }, [noteEditName, rememberEdit, renamePending]);
@@ -753,6 +759,7 @@ export function MainScreen() {
             composeOnMount={composeOnMount}
             openZone={openZone}
             openItemId={openItemId}
+            editFromTop={editFromTop}
             openAddRef={openAddRef}
             onComposingChange={onComposingChange}
             shareFootnote={(card) => {

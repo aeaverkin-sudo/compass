@@ -71,30 +71,6 @@ export function ContactScreen({ contact }: { contact: ExternalContact }) {
         <section className={SECTION}>
           <div className="min-w-0">
             <SectionNumber value="01" />
-            <span className="mt-[6px] block t-label text-[var(--grey)]">Position</span>
-          </div>
-          {contact.position.trim() ? (
-            <p className="m-0 t-body text-[var(--ink)]">{contact.position.trim()}</p>
-          ) : (
-            <span aria-hidden className="block min-h-[1.45em]" />
-          )}
-        </section>
-
-        <section className={SECTION}>
-          <div className="min-w-0">
-            <SectionNumber value="02" />
-            <span className="mt-[6px] block t-label text-[var(--grey)]">Company</span>
-          </div>
-          {contact.company.trim() ? (
-            <p className="m-0 t-body text-[var(--ink)]">{contact.company.trim()}</p>
-          ) : (
-            <span aria-hidden className="block min-h-[1.45em]" />
-          )}
-        </section>
-
-        <section className={SECTION}>
-          <div className="min-w-0">
-            <SectionNumber value="03" />
             <span className="mt-[6px] block t-label text-[var(--grey)]">Contacts</span>
           </div>
           <div className="flex min-w-0 flex-col gap-[10px]">
@@ -117,6 +93,30 @@ export function ContactScreen({ contact }: { contact: ExternalContact }) {
               ),
             )}
           </div>
+        </section>
+
+        <section className={SECTION}>
+          <div className="min-w-0">
+            <SectionNumber value="02" />
+            <span className="mt-[6px] block t-label text-[var(--grey)]">Position</span>
+          </div>
+          {contact.position.trim() ? (
+            <p className="m-0 t-body text-[var(--ink)]">{contact.position.trim()}</p>
+          ) : (
+            <span aria-hidden className="block min-h-[1.45em]" />
+          )}
+        </section>
+
+        <section className={SECTION}>
+          <div className="min-w-0">
+            <SectionNumber value="03" />
+            <span className="mt-[6px] block t-label text-[var(--grey)]">Company</span>
+          </div>
+          {contact.company.trim() ? (
+            <p className="m-0 t-body text-[var(--ink)]">{contact.company.trim()}</p>
+          ) : (
+            <span aria-hidden className="block min-h-[1.45em]" />
+          )}
         </section>
 
         {aboutText ? (

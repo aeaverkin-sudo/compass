@@ -573,6 +573,8 @@ export function NetworkScreen({
                 <RotateCw size={MARK_PX * RAIL_ICON_SCALE} strokeWidth={RAIL_STROKE_PX} aria-hidden />
               </button>
             </div>
+          ) : query.trim() && contacts !== null && !loadError && shown.length === 0 ? (
+            <p className="m-0 pt-4 text-center t-body text-[var(--grey)]">No contacts found</p>
           ) : bookEmpty ? (
             <section className="pt-4">
               <p className={`m-0 pb-1 ${ZONE_LABEL}`}>Contacts</p>
@@ -930,7 +932,7 @@ function ContactRow({
           className="press block min-h-11 w-full border-0 bg-white pt-1 pb-3 pl-14 text-left t-caps font-semibold text-[var(--ink)] shadow-none [-webkit-tap-highlight-color:transparent]"
           style={{ fontWeight: 600 }}
         >
-          SHARE BACK ↗
+          SWAP
         </button>
       ) : null}
     </li>

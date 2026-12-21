@@ -56,6 +56,8 @@ type CardCarouselProps = {
   openZone?: string | null;
   /** The row a double tap asked to put the cursor in. */
   openItemId?: string | null;
+  /** Bumped only by Edit info. Other edit entries leave the scroll where it is. */
+  editFromTop?: number;
   /** The visible card's add line. The plate's + calls it inside the tap. */
   openAddRef?: RefObject<(() => void) | null>;
   onComposingChange?: (open: boolean) => void;
@@ -94,6 +96,7 @@ export const CardCarousel = memo(function CardCarousel({
   composeOnMount = false,
   openZone = null,
   openItemId = null,
+  editFromTop = 0,
   openAddRef,
   onComposingChange,
   shareFootnote,
@@ -549,6 +552,7 @@ export const CardCarousel = memo(function CardCarousel({
       composeOnMount={composeOnMount && card.id !== ADD_SLIDE_ID && cards[activeIndex]?.id === card.id}
       openZone={editing && card.id !== ADD_SLIDE_ID && cards[activeIndex]?.id === card.id ? openZone : null}
       openItemId={editing && card.id !== ADD_SLIDE_ID && cards[activeIndex]?.id === card.id ? openItemId : null}
+      editFromTop={editing && card.id !== ADD_SLIDE_ID && cards[activeIndex]?.id === card.id ? editFromTop : 0}
       openAddRef={cards[activeIndex]?.id === card.id ? openAddRef : undefined}
       onComposingChange={cards[activeIndex]?.id === card.id ? onComposingChange : undefined}
       shareFootnote={card.id === ADD_SLIDE_ID ? undefined : footnoteFor(card)}
@@ -607,6 +611,7 @@ export const CardCarousel = memo(function CardCarousel({
         composeOnMount={composeOnMount}
         openZone={editing ? openZone : null}
         openItemId={editing ? openItemId : null}
+        editFromTop={editing ? editFromTop : 0}
         openAddRef={openAddRef}
         onComposingChange={onComposingChange}
         shareFootnote={footnoteFor(activeCard)}

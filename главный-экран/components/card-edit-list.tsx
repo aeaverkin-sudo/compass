@@ -75,6 +75,15 @@ function backSkipsEdit() {
 }
 const DELETE_RED = "#E23B2F";
 const ADD_PLACEHOLDER = "Add link, file, text, contact…";
+/** Portfolio edit only. The first questionnaire keeps its own hints. */
+const EDIT_HINTS: Partial<Record<CardZoneId, string>> = {
+  position: "What you do",
+  company: "Company or brand",
+  contact: "Phone, @nick, email",
+  web: "Website",
+  social: "Link to a profile",
+  about: "A line about you",
+};
 const NEW_ZONE_TITLE = "Title";
 const LOOKING_FOR = "Looking for";
 /** An event pass keeps Event on About, so Looking for takes a section the pass never fills. */
@@ -844,7 +853,7 @@ export const CardEditList = memo(function CardEditList({
     <div ref={listRef} data-card-chip-list={card.id} data-card-content>
       {sections.map((section, index) => {
         const seedingThis = seedZoneId === section.id;
-        const zoneHint = isExtraZoneId(section.id) ? "Skills, projects, etc." : (ZONE_HINTS[section.id] ?? "");
+        const zoneHint = isExtraZoneId(section.id) ? "Skills, projects, etc." : (EDIT_HINTS[section.id] ?? ZONE_HINTS[section.id] ?? "");
         const promotable = section.id === "position" || section.id === "company";
         const custom = isExtraZoneId(section.id);
         return (
@@ -997,7 +1006,6 @@ export const CardEditList = memo(function CardEditList({
                     <SectionWriteLine
                       zoneId={section.id}
                       hint={zoneHint}
-                      hintPlus
                       about={section.id === "about"}
                       autoFocus={seedZoneId === section.id}
                       initial={seedingThis ? seedText : ""}

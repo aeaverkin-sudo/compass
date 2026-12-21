@@ -429,6 +429,8 @@ type BusinessCardProps = {
   openZone?: string | null;
   /** The row a double tap asked to put the cursor in. */
   openItemId?: string | null;
+  /** Bumped only by Edit info, so that entry opens at the top of the editor. */
+  editFromTop?: number;
   openAddRef?: RefObject<(() => void) | null>;
   onComposingChange?: (open: boolean) => void;
   /** Public /c/ page: same card, no QR, plus, or share link. */
@@ -478,6 +480,7 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
     composeOnMount = false,
     openZone = null,
     openItemId = null,
+    editFromTop = 0,
     openAddRef,
     onComposingChange,
     readOnly = false,
@@ -549,6 +552,22 @@ export const BusinessCard = forwardRef<HTMLElement, BusinessCardProps>(function 
   const leaveArrangeRef = useRef<(() => void) | null>(null);
   const articleRef = useRef<HTMLElement | null>(null);
   const previewScrollRef = useRef<HTMLDivElement | null>(null);
+  const openedFromTop = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    if (openedFromTop.current === null) {
+      openedFromTop.current = editFromTop;
+      if (!editing || editFromTop === 0 || openZone || openItemId) return;
+      const scroller = articleRef.current?.querySelector<HTMLElement>(".compass-card-scroll");
+      if (scroller) scroller.scrollTop = 0;
+      return;
+    }
+    if (!editing || editFromTop === 0 || editFromTop === openedFromTop.current) return;
+    openedFromTop.current = editFromTop;
+    if (openZone || openItemId) return;
+    const scroller = articleRef.current?.querySelector<HTMLElement>(".compass-card-scroll");
+    if (scroller) scroller.scrollTop = 0;
+  }, [editing, editFromTop, openZone, openItemId]);
   const [previewPull, setPreviewPull] = useState(0);
   const [previewPulling, setPreviewPulling] = useState(false);
   const [previewFade, setPreviewFade] = useState({ top: false, bottom: false });
