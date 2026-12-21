@@ -69,6 +69,7 @@ export default async function CreatePage({ searchParams }: PageProps) {
   }
   return (
     <EntryPage
+      key={account ? "account" : "guest"}
       pick={one(query.pick) === "1"}
       telegram={telegram}
       account={account}

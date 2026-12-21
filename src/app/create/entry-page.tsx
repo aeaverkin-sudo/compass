@@ -439,7 +439,6 @@ export function EntryPage({
         created = true;
         track("signup_ok");
         keepPlace.current = false;
-        clearFillPlace();
         const supabase = createBrowserSupabaseClient();
         const signed = await Promise.race([
           (async () => {
@@ -472,7 +471,24 @@ export function EntryPage({
           if (input.event.guestToken) query.set("g", input.event.guestToken);
         }
         if (input.next) query.set("next", input.next);
-        router.replace(`/create?${query.toString()}`);
+        const href = `/create?${query.toString()}`;
+        const place = zonesRef.current?.place();
+        const ownerId = signed.data.session.user.id;
+        if (place && ownerId) {
+          writeQuestionnaire({
+            href,
+            name: fields.current.name,
+            email: emailValue,
+            password: "",
+            agreed: true,
+            ...place,
+            ownerId,
+          });
+          writeQuestionnairePhoto(href, photoRef.current?.dataUrl ?? null);
+        } else {
+          clearFillPlace();
+        }
+        router.replace(href);
       } catch {
         setError(created ? "Account created, but sign-in failed — tap Sign in." : "Could not create the account.");
         track("signup_fail", created ? "signin" : undefined);

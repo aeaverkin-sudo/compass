@@ -722,6 +722,7 @@ export const EntryZones = forwardRef<EntryZonesHandle, EntryZonesProps>(function
                             value={editText}
                             placeholder=""
                             marked={false}
+                            autoFocus
                             onChange={setEditText}
                             onCommit={(text) => commitEdit(row.key, text)}
                             onDiscardEmpty={() => discardRow(zone.id, row.key)}
@@ -910,6 +911,7 @@ function Field({
   placeholder,
   roomy = false,
   marked = false,
+  autoFocus = false,
   onChange,
   onCommit,
   onDiscardEmpty,
@@ -920,6 +922,7 @@ function Field({
   placeholder?: string;
   roomy?: boolean;
   marked?: boolean;
+  autoFocus?: boolean;
   onChange: (value: string) => void;
   onCommit: (value: string) => void;
   onDiscardEmpty?: () => void;
@@ -945,6 +948,7 @@ function Field({
       placeholder={placeholder}
       multiline={about}
       breakButton={false}
+      autoFocus={autoFocus}
       onTextChange={onChange}
       onDone={finish}
       onEmptyDelete={discard}
@@ -1037,7 +1041,7 @@ function RowButton({
     <div data-entry-row={rowKey} className="relative min-w-0">
       <button
         type="button"
-        className="t-body mr-[26px] min-w-0 border-0 bg-transparent p-0 text-left whitespace-pre-wrap break-words"
+        className="t-body mr-[26px] block w-full min-w-0 border-0 bg-transparent p-0 text-left whitespace-pre-wrap break-words"
         style={{ color }}
         {...press}
         onClick={(event) => {
