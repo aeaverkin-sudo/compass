@@ -24,8 +24,6 @@ const DELETE_RED = "#E23B2F";
 /** A value Create refused. Same red as the row delete mark. */
 export const ENTRY_MARK = DELETE_RED;
 const HOLD_MS = 900;
-const NEW_HINT = "Skills, projects, etc.";
-
 export type EntryRow = {
   key: string;
   value: string;
@@ -600,7 +598,7 @@ export const EntryZones = forwardRef<EntryZonesHandle, EntryZonesProps>(function
     setSeedText("");
   };
   const section = (zone: EntryZone, index: number) => {
-        const hint = zone.custom ? NEW_HINT : HINTS[zone.id];
+        const hint = zone.custom ? "" : HINTS[zone.id];
         const about = zone.id === "about";
         const promotable = zone.id === "position" || zone.id === "company";
         const libraryRows = opened
@@ -686,6 +684,7 @@ export const EntryZones = forwardRef<EntryZonesHandle, EntryZonesProps>(function
               {!opened && zone.rows.length === 0 && libraryRows.length === 0 ? (
                 <button
                   type="button"
+                  aria-label={hint || zone.title || "Add"}
                   className="t-body min-h-11 w-full border-0 bg-transparent p-0 text-left text-[var(--placeholder)]"
                   onClick={() => openSection(zone.id)}
                 >
