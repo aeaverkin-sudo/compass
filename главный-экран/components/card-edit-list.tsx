@@ -1002,11 +1002,11 @@ export const CardEditList = memo(function CardEditList({
                     <FileAddButton alignStroke onClick={() => addSeedFile(section.id)} />
                   </div>
                 ) : (
-                  <div className={section.rows.length > 0 ? "mt-[22px]" : undefined}>
+                  <div className={section.rows.length > 0 ? "mt-[18px]" : undefined}>
                     <SectionWriteLine
                       zoneId={section.id}
                       hint={zoneHint}
-                      hintPlusEnd
+                      hintPlus
                       about={section.id === "about"}
                       autoFocus={seedZoneId === section.id}
                       initial={seedingThis ? seedText : ""}

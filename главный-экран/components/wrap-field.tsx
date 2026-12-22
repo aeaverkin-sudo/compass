@@ -69,7 +69,6 @@ export function WrapField({
   placeholderClassName,
   wrapPlaceholder = false,
   placeholderMark = false,
-  placeholderMarkEnd = false,
   multiline = false,
   breakButton = true,
   onTextChange,
@@ -96,8 +95,6 @@ export function WrapField({
   wrapPlaceholder?: boolean;
   /** Black plus before a wrapping hint. The second line lines up with the text, not the plus. */
   placeholderMark?: boolean;
-  /** Thin plus on the right of a wrapping hint. Portfolio edit only. */
-  placeholderMarkEnd?: boolean;
   onTextChange?: (text: string) => void;
   onDone: (text: string) => void;
   /** Backspace on an empty field. New-zone Title… and an empty add line use this. */
@@ -213,22 +210,11 @@ export function WrapField({
               aria-hidden
               className={cn(
                 "pointer-events-none",
-                wrapHint ? "relative block whitespace-normal break-words" : "absolute inset-x-0 top-0 truncate",
+                wrapHint ? "block whitespace-normal break-words" : "absolute inset-x-0 top-0 truncate",
                 placeholderClassName,
               )}
-              style={placeholderMarkEnd && wrapHint ? { paddingRight: 24 } : undefined}
             >
               {placeholder}
-              {placeholderMarkEnd && wrapHint ? (
-                <span
-                  className="absolute top-0 flex h-[1lh] items-center text-[var(--ink)]"
-                  style={{ right: 5 }}
-                >
-                  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
-                    <path d="M6 0.5V11.5M0.5 6H11.5" stroke="currentColor" strokeWidth="1" />
-                  </svg>
-                </span>
-              ) : null}
             </span>
           )
         ) : null}
