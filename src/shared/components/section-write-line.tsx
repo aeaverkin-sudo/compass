@@ -9,6 +9,7 @@ export function SectionWriteLine({
   hint,
   about = false,
   hintPlus = false,
+  hintPlusEnd = false,
   autoFocus = false,
   initial = "",
   inputRef,
@@ -22,6 +23,8 @@ export function SectionWriteLine({
   about?: boolean;
   /** Black plus in front of the hint. It leaves with the hint. */
   hintPlus?: boolean;
+  /** Thin plus on the right of the hint. Portfolio edit only. */
+  hintPlusEnd?: boolean;
   autoFocus?: boolean;
   initial?: string;
   inputRef?: (handle: WrapFieldHandle | null) => void;
@@ -41,6 +44,7 @@ export function SectionWriteLine({
         breakButton={false}
         wrapPlaceholder
         placeholderMark={hintPlus}
+        placeholderMarkEnd={hintPlusEnd}
         autoFocus={autoFocus}
         placeholderClassName="t-body text-[var(--placeholder)]"
         onFocus={() => onFocus?.(initial)}
